@@ -41,6 +41,7 @@ local dialogue=Dialogue.new()
 local StationLife=require('lh_station_life')
 local Terms=require('lh_terms')
 local Input=require('lh_input')
+local Zones=require('lh_zones')
 local guide_input=Input.new()
 local station_life=StationLife.new()
 local guide_index=0
@@ -305,6 +306,19 @@ if C.field_trips then
   key('F3',function()
     local c=clock(); if c and identity then local e=Field.cancel(Field.active(s,c),c,store.count+1); if e then commit(e); Field.reset(field) end end
   end,true)
+end
+if C.school and C.school.experimental_navigation then
+  key('F7',function()
+    local c=clock(); local current=Game.identity()
+    if not c or not current or not identity or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+    local l=Core.active(c) or Core.next_lesson(c)
+    local snap=Game.snapshot(c,C)
+    if not l or not snap or snap.travel~='foot' or snap.combat~=false or snap.asleep~=false then return end
+    local target=Zones.anchor(l[3],Game.landmarks(snap.map),C.school.anchor_labels)
+    if not target then notify('Точный ориентир кабинета не обнаружен'); return end
+    if Game.field_route(snap.map,target.id) then notify('Маршрут к кабинету: '..l[4])
+    else notify('Маршрут недоступен или уже выбран другой путь') end
+  end,false)
 end
 key('F7',function()
   local c=clock(); local current=Game.identity()

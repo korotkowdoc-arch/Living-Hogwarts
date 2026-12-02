@@ -45,6 +45,7 @@ function G.pages(s,c,identity,cfg,npc_lines)
   lesson[#lesson+1]='Изучено созвездий: '..count(s.constellations)
   pages[#pages+1]=page('Учёба и мастерство',lesson)
   if cfg.academic_programme then pages[#pages+1]=page('Учебная программа',Terms.lines(s,c)) end
+  if cfg.school and cfg.school.experimental_navigation then pages[#pages+1]=page('Дорога на занятие',{'F7 — маршрут к точному игровому ориентиру кабинета.','Маршрут создаётся только при однозначном совпадении и отсутствии другого пути.'}) end
   local relations={}
   for id,r in pairs(s.relationships) do
     local last=r.memory[#r.memory]

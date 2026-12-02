@@ -104,6 +104,7 @@ function G.snapshot(c,cfg)
     end)
   end
   if cfg.observe_stations then s.station=G.station_context(p,s) end
+  if cfg.school and cfg.school.auto_regions then s.room=G.room_context(s.map) end
   return s
 end
 function G.text(v)
@@ -661,9 +662,24 @@ function G.gamepad_chord(keys)
     return {a=x,b=y}
   end)
 end
+function G.room_context(map)
+  return safe(function()
+    local systems=FindAllOf('MapSubSystem') or {}
+    if #systems~=1 or not valid(systems[1]) then return nil end
+    local region=systems[1]:GetCurrentPlayerRegionInfo()
+    if not region then return nil end
+    local name=G.text(region.RegionName)
+    local inner=region.InnerLevelRegion
+    if not name or not valid(inner) or inner:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    -- RegionName must identify an exact classroom; an entire wing is never a match.
+    return {name=name,key=inner:GetFullName()}
+  end)
+end
 function G.diagnostic(c,cfg,log)
   local s=G.snapshot(c,cfg)
-  if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))
+  if s then
+    log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))
+    local room=G.room_context(s.map); if room then log('ROOM name='..room.name..' key='..room.key) end
   else log('Controlled player / map unavailable') end
   if cfg.diagnostics then safe(function() G.nearby_stations(log) end) end
   for _,class in ipairs(cfg.diagnostic_classes or {}) do

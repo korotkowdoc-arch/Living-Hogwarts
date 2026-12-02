@@ -1,5 +1,6 @@
 -- Converts sampled real positions and game-clock intervals into conservative events.
 local Core=require('lh_core')
+local Zones=require('lh_zones')
 local O={}
 local function finite(n) return type(n)=='number' and n==n and math.abs(n)<100000000 end
 function O.position(p) return p and finite(p.x) and finite(p.y) and finite(p.z) end
@@ -44,7 +45,8 @@ function O.sample(o,s,cfg)
   local l=Core.active(c)
   local z=l and cfg.school and cfg.school.zones and cfg.school.zones[l[3]]
   local key=l and c.day..':'..l[3]
-  if z and zone(s.pos,s.map,z) and zone(prev.pos,prev.map,z) and Core.active(prev.clock)==l and prev.clock.day==c.day then
+  local here=l and ((z and zone(s.pos,s.map,z) and zone(prev.pos,prev.map,z)) or Zones.present(s,prev,l[3],cfg.school))
+  if here and s.combat~=true and prev.combat~=true and s.asleep~=true and prev.asleep~=true and Core.active(prev.clock)==l and prev.clock.day==c.day then
     if o.lesson~=key then o.lesson=key; o.presence=0 end
     o.presence=o.presence+dt
     local threshold=math.max(10,math.min(60,cfg.school.min_minutes or 10))
