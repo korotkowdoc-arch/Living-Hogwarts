@@ -9,7 +9,6 @@ function L.reset(l) l.previous=nil; l.minutes=0; l.seconds=0; l.partner=nil; l.s
 local function eligible(s)
   return s and s.clock and s.station and s.station.key and s.station.kind and s.combat==false and s.travel=='foot' and s.asleep==false
 end
-local activities={study='library',meal='dining',rest='lounge'}
 function L.sample(l,s)
   local out={}
   local p=l.previous

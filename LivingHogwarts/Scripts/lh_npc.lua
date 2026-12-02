@@ -63,7 +63,7 @@ function N.apply(state,e)
   return true
 end
 function N.track(state,e)
-  if e.kind~='dialogue' then return end
+  if e.kind~='dialogue' or type(e.minute)~='number' then return end
   local t=state.meetings[e.day..':'..e.npc]
   if t and t.status=='planned' and e.minute>=t.start and e.minute<=t.finish then t.evidence=e.id end
 end

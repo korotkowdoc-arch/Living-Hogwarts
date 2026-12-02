@@ -6,5 +6,9 @@ return {
   -- experimental_meal_actions=true,
   -- experimental_field_navigation=true,
   -- dual_sense_telemetry=true,
+  -- gamepad_guide={enabled=true,keys={'Gamepad_LeftThumbstick','Gamepad_RightThumbstick'},hold=1.0},
+  -- experimental_home_wait=true,
+  -- experimental_dialogue_assets=true,
+  -- dialogue_assets={},
   -- school={zones={}},
 }

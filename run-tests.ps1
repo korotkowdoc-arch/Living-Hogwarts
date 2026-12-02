@@ -14,6 +14,7 @@ foreach ($test in @(Get-ChildItem -LiteralPath 'tests' -Filter 'test_*.lua' -Fil
   & $lua.Source $test.FullName
   if ($LASTEXITCODE -ne 0) { throw "Failed: $($test.Name)" }
 }
+& (Join-Path $PSScriptRoot 'tools/test-profile-checkpoint.ps1')
 if ($Bridge) {
   $dotnet=Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1
   & $dotnet.Source run --project 'tools/DualSenseBridge' -- --self-test

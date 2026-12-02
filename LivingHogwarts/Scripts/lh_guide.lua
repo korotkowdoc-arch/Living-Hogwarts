@@ -25,7 +25,7 @@ function G.pages(s,c,identity,cfg,npc_lines)
   today[#today+1]='Отмеченные приёмы пищи: '..meal
   today[#today+1]='Отдых: '..(s.routine[c.day..':rest'] and 'зафиксирован' or 'не зафиксирован')
   if s.home_waits[c.day] then today[#today+1]='Ожидание до утра: '..s.home_waits[c.day]..' мин (не сон)' end
-  for _,kind in ipairs({{'library','Учёба за столом/у полки'},{'dining','Время у обеденной станции'},{'lounge','Отдых на мебели'}}) do
+  for _,kind in ipairs({{'library','Время у учебной станции'},{'dining','Время у обеденной станции'},{'lounge','Отдых на мебели'}}) do
     if s.station_days[c.day..':'..kind[1]] then today[#today+1]=kind[2]..': отмечено' end
   end
   local t=Field.active(s,c)
@@ -97,6 +97,8 @@ function G.next(s,c,identity,cfg,index,npc_lines)
   local pages=G.pages(s,c,identity,cfg,npc_lines)
   local i=(index or 0)%#pages+1
   local p=pages[i]
-  return {title=p.title..'  '..i..'/'..#pages,body=p.body..'\n\nЗакрой окно; Ctrl+F4 — следующая страница.'},i
+  local hint='Закрой окно; Ctrl+F4 — следующая страница.'
+  if cfg.gamepad_guide and cfg.gamepad_guide.enabled then hint=hint..' Или удерживай настроенную комбинацию геймпада.' end
+  return {title=p.title..'  '..i..'/'..#pages,body=p.body..'\n\n'..hint},i
 end
 return G

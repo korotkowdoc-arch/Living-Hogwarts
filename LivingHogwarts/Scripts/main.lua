@@ -40,6 +40,8 @@ local world=World.new()
 local dialogue=Dialogue.new()
 local StationLife=require('lh_station_life')
 local Terms=require('lh_terms')
+local Input=require('lh_input')
+local guide_input=Input.new()
 local station_life=StationLife.new()
 local guide_index=0
 local field_cache={map=nil,id=nil,target=nil,wall=0}
@@ -75,7 +77,7 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life)
+  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Input.reset(guide_input)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -176,7 +178,7 @@ local function tick()
     else Flight.reset(flight) end
     if C.observe_stations and identity and not suspended then
       for _,e in ipairs(StationLife.sample(station_life,snap)) do commit(e) end
-    else StationLife.reset(station_life) end
+    else StationLife.reset(station_life); Input.reset(guide_input) end
     if C.observe_life and identity and not suspended then
       for _,e in ipairs(Life.sample(life,snap)) do commit(e) end
       if C.shared_practice then Shared.sample(shared,snap) else Shared.reset(shared) end
@@ -252,7 +254,7 @@ if C.daily_contracts then
     else for _,line in ipairs(Contracts.status(s,c)) do log(line) end; notify('Рабочие задания дня — в дневнике Ctrl+F4') end
   end,true)
 end
-key('F4',function()
+local function open_guide()
   local c=clock(); local current=Game.identity()
   if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
   local snap=Game.snapshot(c,C)
@@ -261,8 +263,28 @@ key('F4',function()
   local result=C.native_guide and Game.show_guide(p.title,p.body) or 'unavailable'
   if result=='busy' then return end
   guide_index=i
-  if result~='shown' then log(p.title..'\\n'..p.body); notify(p.title..' | Полная страница в UE4SS.log') end
-end,true)
+  if result~='shown' then log(p.title..'\n'..p.body); notify(p.title..' | Полная страница в UE4SS.log') end
+end
+key('F4',open_guide,true)
+if C.gamepad_guide and C.gamepad_guide.enabled then
+  if not Input.validate(C.gamepad_guide) then log('Invalid gamepad journal chord; disabled')
+  else
+    local guide_pending=false
+    LoopAsync(120,function()
+      if not guide_pending then
+        guide_pending=true
+        local ok=pcall(ExecuteInGameThread,function()
+          guide_pending=false
+          local v
+          if identity and not suspended and not restart_pending then v=Game.gamepad_chord(C.gamepad_guide.keys) end
+          if Input.sample(guide_input,v and v.a,v and v.b,C.gamepad_guide.hold,v~=nil) then safe('gamepad guide',open_guide) end
+        end)
+        if not ok then guide_pending=false end
+      end
+      return false
+    end)
+  end
+end
 if C.field_trips then
   key('F5',function()
     local c=clock(); local current=Game.identity()
@@ -326,7 +348,7 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); cast_debounce={}
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Input.reset(guide_input); cast_debounce={}
   guide_index=0; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')

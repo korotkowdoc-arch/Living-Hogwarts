@@ -640,6 +640,27 @@ function G.station_context(p,s)
     return out
   end)
 end
+function G.gamepad_chord(keys)
+  return safe(function()
+    local ctl=G.controlled()
+    if not ctl or ctl.travel~='foot' or not free_player(false) then return nil end
+    local ui=FindFirstOf('UIManager')
+    if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or ui:IsPopupReady()~=true then return nil end
+    local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics')
+    if not valid(gs) or gs:IsGamePaused(ctl.pawn)~=false then return nil end
+    local a,b=keys[1],keys[2]
+    -- FKey is an InputCore struct containing an FName. Read-only engine input query.
+    local function held(name)
+      local key={KeyName=FName(name)}
+      if ctl.controller:IsInputKeyDown(key)==false then return 0 end
+      if ctl.controller:IsInputKeyDown(key)~=true then return nil end
+      return ctl.controller:GetInputKeyTimeDown(key)
+    end
+    local x,y=held(a),held(b)
+    if type(x)~='number' or type(y)~='number' then return nil end
+    return {a=x,b=y}
+  end)
+end
 function G.diagnostic(c,cfg,log)
   local s=G.snapshot(c,cfg)
   if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))

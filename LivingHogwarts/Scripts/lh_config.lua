@@ -20,7 +20,8 @@ return {
   experimental_dialogue_assets=false, -- Ctrl+F6; explicit loaded Creator Kit conversation asset
   dialogue_assets={}, -- NPC id -> {id='verified_conversation_id',path='/Game/...'}
   observe_astronomy=true,
-  native_guide=true, -- native Phoenix popup, log/HUD fallback
+  native_guide=true,
+  gamepad_guide={enabled=false,keys={'Gamepad_LeftThumbstick','Gamepad_RightThumbstick'},hold=1.0}, -- opt-in; native actions are not suppressed -- native Phoenix popup, log/HUD fallback
   npc_labels={}, -- optional verified NPC ID -> localized display name
   experimental_meal_actions=false, -- opt-in native animation activation on a separate test save
   food_station_types={[23]='large',[24]='large',[25]='large'}, -- historical SDK: Great Hall tables
