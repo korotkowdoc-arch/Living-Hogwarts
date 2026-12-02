@@ -19,6 +19,8 @@ local Shared=require('lh_shared')
 local meals=Meals.new()
 local shared=Shared.new()
 local Flight=require('lh_flight')
+local Telemetry=require('lh_telemetry')
+local telemetry=C.dual_sense_telemetry and Telemetry.new(C.flight_telemetry_path) or nil
 local flight=Flight.new()
 local Field=require('lh_field')
 local field=Field.new()
@@ -59,6 +61,7 @@ local function reset_session(reason)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
   guide_index=0; Game.reset_guide()
+  if telemetry then Telemetry.write(telemetry,nil) end
   identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
@@ -466,6 +469,29 @@ if C.experimental_meal_actions and C.observe_meals then
     if Game.start_meal(C,selected) then log('Native meal ability activation requested; waiting for completion observer')
     else notify('Сейчас игровая анимация еды недоступна') end
   end,true)
+end
+if telemetry then
+  local telemetry_pending=false
+  local telemetry_errors=0
+  LoopAsync(150,function()
+    if not telemetry_pending then
+      telemetry_pending=true
+      local ok=pcall(ExecuteInGameThread,function()
+        telemetry_pending=false
+        local sample=nil
+        if identity and not suspended and not restart_pending then sample=Game.flight_telemetry() end
+        local written=Telemetry.write(telemetry,sample)
+        if written then telemetry_errors=0
+        else
+          telemetry_errors=telemetry_errors+1
+          if telemetry_errors==1 then log('Flight telemetry write failed; bridge will neutralize') end
+        end
+      end)
+      if not ok then telemetry_pending=false end
+    end
+    return false
+  end)
+  log('Local flight telemetry enabled: '..telemetry.path)
 end
 local ticks=0
 LoopAsync(math.max(1000,C.interval_ms),function()

@@ -26,6 +26,8 @@ return {
   field_trips=true,
   experimental_field_navigation=false, -- explicit key only; never replace existing path
   observe_flight=true,
+  dual_sense_telemetry=false, -- opt-in local file bridge; no output to controller from Lua
+  flight_telemetry_path=nil, -- default %TEMP%/LivingHogwarts.flight.tsv
   observe_life=true, -- actual companion movement and asleep state, never forces AI or time
   observe_dialogue_choices=true, -- experimental native analytics observer
   -- Deliberate opt-in: one profile file per character/branch of saves.

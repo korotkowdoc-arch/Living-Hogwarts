@@ -439,6 +439,24 @@ function G.sale_view(item)
     return G.inventory_view(item.CharacterID,item.ItemName,item.HolderID,item.Variation,item.Stolen)
   end)
 end
+function G.flight_telemetry()
+  return safe(function()
+    local ctl=G.controlled()
+    if not ctl or ctl.travel~='broom' or ctl.controller:IsMoveInputIgnored()~=false then return nil end
+    local broom=ctl.pawn
+    local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics')
+    local ui=FindFirstOf('UIManager')
+    if not valid(gs) or gs:IsGamePaused(broom)~=false or not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or broom:IsForceLanding()~=false then return nil end
+    local meter,max=broom:GetBoostMeterAmount(),broom:GetMaxBoostMeter()
+    if type(meter)~='number' or type(max)~='number' or meter~=meter or max~=max or max<=0 or meter<0 or meter>max*1.01 then return nil end
+    local velocity=broom:GetVelocity()
+    local speed=math.sqrt(velocity.X^2+velocity.Y^2+velocity.Z^2)
+    if speed~=speed or speed>10000 then return nil end
+    local boost,hover=broom:IsInBoost(),broom:IsInHoverMode()
+    if type(boost)~='boolean' or type(hover)~='boolean' then return nil end
+    return {speed_cm=math.floor(speed+0.5),boost_permille=math.floor(math.min(1,meter/max)*1000+0.5),boost=boost,hover=hover}
+  end)
+end
 function G.diagnostic(c,cfg,log)
   local s=G.snapshot(c,cfg)
   if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))
