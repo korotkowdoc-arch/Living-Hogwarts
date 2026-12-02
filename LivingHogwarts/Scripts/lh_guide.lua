@@ -5,14 +5,15 @@ local Life=require('lh_life')
 local Field=require('lh_field')
 local G={}
 local Contracts=require('lh_contracts')
+local NPC=require('lh_npc')
 local subjects={{'charms','Заклинания'},{'defence','Защита'},{'transfiguration','Трансфигурация'},{'potions','Зельеварение'},{'herbology','Травология'},{'beasts','Уход за существами'},{'astronomy','Астрономия'}}
 local careers={{'potions','Зельевар'},{'herbology','Травник'},{'beasts','Смотритель существ'},{'trade','Торговец'},{'forage','Сборщик'},{'explorer','Исследователь'},{'flight','Полёты'}}
-local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт'}
+local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт',meeting='Запланированная встреча'}
 local function count(t) local n=0 for _ in pairs(t or {}) do n=n+1 end return n end
 local function time(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
 local function label(cfg,id) return (cfg.npc_labels or {})[id] or id end
 local function page(title,lines) return {title=title,body=table.concat(lines,'\n')} end
-function G.pages(s,c,identity,cfg)
+function G.pages(s,c,identity,cfg,npc_lines)
   local pages={}
   local l=Core.active(c); local next_l,offset=Core.next_lesson(c)
   local today={c.date..'   '..time(c.minute),identity.name,'Баллы факультета: '..s.points[s.house],
@@ -36,6 +37,7 @@ function G.pages(s,c,identity,cfg)
     lesson[#lesson+1]=sub[2]..': XP '..q.xp..', уровень '..Core.level(s,sub[1])..current
     if sub[1]~='astronomy' then lesson[#lesson+1]='  Квалификация '..q.tier..'/3, практикумы '..q.days..'/'..math.min(9,q.required_days) end
   end
+  lesson[#lesson+1]='Изучено созвездий: '..count(s.constellations)
   pages[#pages+1]=page('Учёба и мастерство',lesson)
   local relations={}
   for id,r in pairs(s.relationships) do
@@ -77,10 +79,15 @@ function G.pages(s,c,identity,cfg)
   field[#field+1]='Все данные дневника относятся к Living Hogwarts.'
   pages[#pages+1]=page('Полевые поручения',field)
   pages[#pages+1]=page('Рабочие задания дня',Contracts.status(s,c))
+  if npc_lines then
+    pages[#pages+1]=page('Знакомые поблизости',npc_lines)
+    local plans=NPC.meetings(s,c,cfg); plans[#plans+1]='Ctrl+F10 после взаимодействия — личный план встречи (не обещание NPC).'
+    pages[#pages+1]=page('Встречи',plans)
+  end
   return pages
 end
-function G.next(s,c,identity,cfg,index)
-  local pages=G.pages(s,c,identity,cfg)
+function G.next(s,c,identity,cfg,index,npc_lines)
+  local pages=G.pages(s,c,identity,cfg,npc_lines)
   local i=(index or 0)%#pages+1
   local p=pages[i]
   return {title=p.title..'  '..i..'/'..#pages,body=p.body..'\n\nЗакрой окно; Ctrl+F4 — следующая страница.'},i

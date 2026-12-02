@@ -1,0 +1,91 @@
+-- Actual population observations, never a synthetic NPC schedule or promise.
+local N={}
+local function id(v) return type(v)=='string' and #v<=75 and v:match('^[%w_:%-%.]+$')~=nil end
+function N.new() return {list={},map=nil,stamp=nil,wall=nil} end
+function N.reset(n) n.list={}; n.map=nil; n.stamp=nil; n.wall=nil end
+function N.update(n,s,rows)
+  N.reset(n)
+  if not s or not s.clock or not rows then return end
+  n.map=s.map; n.stamp=s.clock.stamp; n.wall=s.wall
+  local counts={}
+  for _,v in ipairs(rows) do
+    if id(v.id) and type(v.distance)=='number' and v.distance>=0 and v.distance<=100 and v.map==s.map then
+      counts[v.id]=(counts[v.id] or 0)+1; n.list[v.id]=v
+    end
+  end
+  for k,v in pairs(counts) do if v~=1 then n.list[k]=nil end end
+end
+function N.fresh(n,s)
+  return s and n.map==s.map and n.stamp and s.clock.stamp>=n.stamp and s.clock.stamp-n.stamp<=10 and s.wall>=n.wall and s.wall-n.wall<=15
+end
+function N.status(v)
+  if v.combat==true then return 'в бою' end
+  if v.sleeping==true then return 'спит' end
+  if v.interacting==true then return 'занят взаимодействием' end
+  if v.transit==true then return 'в пути' end
+  if v.waiting==true then return 'ожидает место занятия' end
+  if v.combat==false and v.sleeping==false and v.interacting==false and v.transit==false and v.waiting==false then return 'нет известных признаков занятости' end
+  return 'занятость неизвестна'
+end
+function N.lines(n,s,cfg)
+  if not N.fresh(n,s) then return {'Свежих наблюдений нет.'} end
+  local a={}
+  for _,v in pairs(n.list) do a[#a+1]=v end
+  table.sort(a,function(a,b) if a.distance==b.distance then return a.id<b.id end return a.distance<b.distance end)
+  local lines={}
+  for i=1,math.min(8,#a) do
+    local v=a[i]
+    lines[#lines+1]=((cfg.npc_labels or {})[v.id] or v.id)..' · '..math.floor(v.distance)..' м'
+    lines[#lines+1]='  '..N.status(v)
+  end
+  if #lines==0 then lines[1]='Знакомые персонажи поблизости не обнаружены.' end
+  return lines
+end
+function N.plan(state,c,npc)
+  if not id(npc) or not state.relationships[npc] then return nil end
+  local start=c.minute+15
+  if start+60>=1440 then return nil end
+  local key=c.day..':'..npc
+  if state.meetings[key] then return nil end
+  return {id='meet_plan:'..key,kind='meet_plan',day=c.day,minute=c.minute,npc=npc,score=start,amount=start+60}
+end
+function N.apply(state,e)
+  if not id(e.npc) then return false,'invalid meeting npc' end
+  local key=e.day..':'..e.npc
+  if e.kind=='meet_plan' then
+    if not state.relationships[e.npc] or state.meetings[key] or type(e.minute)~='number' or e.score~=e.minute+15 or e.amount~=e.score+60 or e.amount>=1440 then return false,'invalid meeting plan' end
+    state.meetings[key]={npc=e.npc,day=e.day,start=e.score,finish=e.amount,status='planned'}
+  elseif e.kind=='meet_done' then
+    local t=state.meetings[key]
+    if not t or t.status~='planned' or type(e.minute)~='number' or e.minute<t.start or e.minute>t.finish or not t.evidence or t.evidence~=e.reason then return false,'no matching dialogue evidence' end
+    t.status='done'
+  else return false,'unknown meeting' end
+  return true
+end
+function N.track(state,e)
+  if e.kind~='dialogue' then return end
+  local t=state.meetings[e.day..':'..e.npc]
+  if t and t.status=='planned' and e.minute>=t.start and e.minute<=t.finish then t.evidence=e.id end
+end
+function N.completions(state,c)
+  local out={}
+  for _,t in pairs(state.meetings) do
+    if t.day==c.day and t.status=='planned' and t.evidence and c.minute>=t.start and c.minute<=t.finish then
+      out[#out+1]={id='meet_done:'..t.day..':'..t.npc,kind='meet_done',day=c.day,minute=c.minute,npc=t.npc,reason=t.evidence}
+    end
+  end
+  return out
+end
+function N.meetings(state,c,cfg)
+  local out={}
+  for _,t in pairs(state.meetings) do
+    if t.day==c.day then
+      local function tm(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
+      out[#out+1]=((cfg.npc_labels or {})[t.npc] or t.npc)..' '..tm(t.start)..'–'..tm(t.finish)..' · '..(t.status=='done' and 'состоялась' or c.minute>t.finish and 'время истекло' or 'личный план')
+    end
+  end
+  table.sort(out)
+  if #out==0 then out[1]='Нет запланированных встреч.' end
+  return out
+end
+return N

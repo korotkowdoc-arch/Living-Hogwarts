@@ -1,6 +1,7 @@
 -- Pure Lua domain model; no Unreal objects or filesystem access.
 local M = {}
 local Contracts=require('lh_contracts')
+local NPC=require('lh_npc')
 local function clamp(n,a,b) return math.max(a,math.min(b,n)) end
 local function validid(s) return type(s)=='string' and #s<=100 and s:match('^[%w_:%-%.]+$')~=nil end
 local function integer(x) return type(x)=='number' and x==math.floor(x) and math.abs(x)<1000000000 end
@@ -29,7 +30,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={},beast_care={},qualifications={},meal_periods={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},purchases={},foraged={},sold_items={},contracts={}}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={},beast_care={},qualifications={},meal_periods={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={}}
 end
 function M.active(c)
   for _,l in ipairs(M.lessons[c.weekday] or {}) do if c.minute>=l[1] and c.minute<l[2] then return l end end
@@ -226,6 +227,18 @@ function M.apply(s,e)
     r.memory[#r.memory+1]={day=e.day,activity='dialogue',conversation=e.reason,choice=e.score}
     if #r.memory>30 then table.remove(r.memory,1) end
     s.relationships[e.npc]=r
+  elseif e.kind=='meet_plan' or e.kind=='meet_done' then
+    local ok,err=NPC.apply(s,e); if not ok then return false,err end
+    if e.kind=='meet_done' then
+      local r=s.relationships[e.npc]
+      if r then
+        r.memory[#r.memory+1]={day=e.day,activity='meeting'}
+        if #r.memory>30 then table.remove(r.memory,1) end
+      end
+    end
+  elseif e.kind=='astronomy' then
+    if e.subject~='astronomy' or not validid(e.reason) or s.constellations[e.reason] then return false,'invalid or duplicate constellation' end
+    s.constellations[e.reason]=e.day; add(s.xp,'astronomy',5); add(s.points,s.house,2)
   elseif e.kind=='field_offer' then
     if not validid(e.reason) or not validid(e.spell) or not bounded(e.amount,40,1000) or not bounded(e.minute,0,1439) then return false,'invalid field target' end
     if (e.activity=='companion' and not validid(e.npc)) or (e.activity=='solo' and e.npc~=nil) or (e.activity~='companion' and e.activity~='solo') then return false,'invalid field companion' end
@@ -265,6 +278,7 @@ function M.apply(s,e)
     add(s.points,e.house,e.amount)
   else return false,'unknown event' end
   track_assignment(s,e)
+  NPC.track(s,e)
   Contracts.track(s,e)
   s.seen[e.id]=true
   return true

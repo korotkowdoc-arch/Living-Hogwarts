@@ -474,6 +474,48 @@ function G.flight_telemetry()
     return {speed_cm=math.floor(speed+0.5),boost_permille=math.floor(math.min(1,meter/max)*1000+0.5),boost=boost,hover=hover}
   end)
 end
+-- Read actual scheduled entities for known nearby NPCs. No prediction of consent.
+function G.nearby_npcs(s,known,cfg)
+  local p=G.player()
+  if not valid(p) or not s or not s.map then return {} end
+  local managers=FindAllOf('PopulationManager') or {}
+  local mgr=#managers==1 and managers[1] or nil
+  local rows={}
+  for _,npc in ipairs(FindAllOf('Biped_Character') or {}) do
+    local row=safe(function()
+      local id=G.npc_id(npc)
+      if not id or not (known[id] or (cfg.npc_labels or {})[id]) or npc:IsDead()~=false or npc:GetFullName():match(' (%S+)%.PersistentLevel%.')~=s.map then return nil end
+      local v=pos(npc)
+      local d=math.sqrt((s.pos.x-v.x)^2+(s.pos.y-v.y)^2+(s.pos.z-v.z)^2)/100
+      if d>100 then return nil end
+      local row={id=id,map=s.map,distance=d,combat=safe(function() return npc:InCombatMode() end),
+        sleeping=safe(function() local st=npc:GetCharacterStateInfo(); if valid(st) then return st:IsAsleep() end end)}
+      if valid(mgr) then
+        local se=safe(function() return mgr:GetScheduledEntityFromActor(npc,false) end)
+        if valid(se) and safe(function() return se:IsEnabled()==true and se:CurrentlyInFlesh()==true and se:GetFlesh():GetFullName()==npc:GetFullName() end) then
+          row.transit=safe(function() return se:IsInTransit() end)
+          row.interacting=safe(function() return se:IsInPlayerInteraction() end)
+          row.waiting=safe(function() return se:IsWaitingForStation() end)
+        end
+      end
+      return row
+    end)
+    if row then rows[#rows+1]=row end
+  end
+  return rows
+end
+function G.astronomy_context(telescope)
+  return safe(function()
+    local p=G.player()
+    if not valid(p) or not valid(telescope) then return nil end
+    local a,b=p:GetFullName(),telescope:GetFullName()
+    local map=a:match(' (%S+)%.PersistentLevel%.')
+    if not map or b:match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    local x,y=pos(p),pos(telescope)
+    if (x.x-y.x)^2+(x.y-y.y)^2+(x.z-y.z)^2>1500^2 then return nil end
+    return {player=a,actor=b,map=map}
+  end)
+end
 function G.diagnostic(c,cfg,log)
   local s=G.snapshot(c,cfg)
   if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))

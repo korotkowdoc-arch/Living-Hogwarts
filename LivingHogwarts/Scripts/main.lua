@@ -28,6 +28,10 @@ local Guide=require('lh_guide')
 local Economy=require('lh_economy')
 local Contracts=require('lh_contracts')
 local economy=Economy.new()
+local NPC=require('lh_npc')
+local Astronomy=require('lh_astronomy')
+local people=NPC.new()
+local astronomy=Astronomy.new()
 local guide_index=0
 local field_cache={map=nil,id=nil,target=nil,wall=0}
 local last_snapshot=nil
@@ -62,7 +66,7 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy)
+  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -91,6 +95,9 @@ local function commit(e)
   elseif e.kind=='qualification' then notify('Получена квалификация Living Hogwarts: '..e.subject..' '..e.amount..'/3')
   elseif e.kind=='routine' then log('Observed rest interval')
   elseif e.kind=='dialogue' then log('Observed NPC choice: '..e.npc..' '..e.reason..' '..e.score)
+  elseif e.kind=='meet_plan' then notify('Личный план встречи: '..e.npc..' | дневник Ctrl+F4')
+  elseif e.kind=='meet_done' then notify('Встреча состоялась: '..e.npc)
+  elseif e.kind=='astronomy' then notify('Созвездие изучено: '..e.reason..' | +2 балла')
   elseif e.kind=='field_offer' then notify('Полевое поручение: '..e.reason..' | '..e.amount..' м'..(e.npc and ' | '..e.npc or ''))
   elseif e.kind=='field_cancel' then notify('Полевое поручение отменено')
   elseif e.kind=='field_done' then notify('Полевое поручение выполнено: +2 балла'..(e.npc and ' | совместное приключение' or ''))
@@ -131,6 +138,9 @@ local function tick()
     last_clock=c; last_snapshot=snap; actor=snap and snap.actor or nil
     local msg=Core.tick(s,c)
     if msg then notify(msg) end
+    if C.npc_life and identity and not suspended then
+      for _,e in ipairs(NPC.completions(s,c)) do commit(e) end
+    end
     if C.daily_contracts and identity and not suspended then
       for _,e in ipairs(Contracts.completions(s,c)) do commit(e) end
     end
@@ -193,6 +203,13 @@ local function key(k,fn,modified)
   end) end
 end
 key('F10',status)
+if C.npc_life then
+  key('F10',function()
+    local c=clock(); local current=Game.identity(); local r=life.recent
+    if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house or not r or c.stamp-r.stamp<0 or c.stamp-r.stamp>5 then return end
+    local e=NPC.plan(s,c,r.npc); if e then commit(e) else notify('Нет доступного личного плана встречи на сегодня') end
+  end,true)
+end
 if C.daily_contracts then
   key('F1',function()
     local c=clock(); local current=Game.identity()
@@ -205,7 +222,9 @@ end
 key('F4',function()
   local c=clock(); local current=Game.identity()
   if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
-  local p,i=Guide.next(s,c,identity,C,guide_index)
+  local snap=Game.snapshot(c,C)
+  if C.npc_life and snap and not NPC.fresh(people,snap) then NPC.update(people,snap,Game.nearby_npcs(snap,s.relationships,C)) end
+  local p,i=Guide.next(s,c,identity,C,guide_index,C.npc_life and NPC.lines(people,snap,C) or nil)
   local result=C.native_guide and Game.show_guide(p.title,p.body) or 'unavailable'
   if result=='busy' then return end
   guide_index=i
@@ -264,7 +283,7 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); cast_debounce={}
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); cast_debounce={}
   guide_index=0; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
@@ -337,6 +356,20 @@ local function activity(e)
   end
 end
 local function probes()
+  if C.observe_astronomy then
+    hook('/Script/Phoenix.AstronomyMiniGameSolutions:SetupAstronomyMiniGameSolve',function(ctx,actor,poi)
+      safe('astronomy setup',function()
+        if identity and not suspended and not restart_pending then Astronomy.setup(astronomy,Game.astronomy_context(actor:get()),clock(),Game.item_id(poi:get())) end
+      end)
+    end)
+    hook('/Script/Phoenix.AstronomyMiniGameSolutions:UpdateAstronomyMiniGameSolve',function() end,function(ctx,actor,solve,solved)
+      safe('astronomy solved',function()
+        if identity and not suspended and not restart_pending then
+          local e=Astronomy.finish(astronomy,Game.astronomy_context(actor:get()),clock(),solved:get()); if e then commit(e) end
+        end
+      end)
+    end)
+  end
   if C.observe_beasts then
     hook('/Script/Phoenix.CreatureState:OnHarvestByproduct',function(ctx,collector)
       safe('beast before',function() if identity and not suspended then Beasts.before(beasts,ctx:get(),collector:get(),Game,clock()) end end)
@@ -427,7 +460,7 @@ local function probes()
         if not identity or suspended then return end
         local c=clock()
         local e=Life.choice(life,c,Game.item_id(npc:get()),Game.item_id(conversation:get()),choice:get(),total:get())
-        if e then commit(e) end
+        if e and commit(e) and C.npc_life then for _,m in ipairs(NPC.completions(s,c)) do commit(m) end end
       end)
     end)
   end
