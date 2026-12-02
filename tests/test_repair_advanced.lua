@@ -1,0 +1,30 @@
+package.path='LivingHogwarts/Scripts/?.lua;'..package.path
+local C=require('lh_core'); local M=require('lh_magic'); local R=require('lh_repair'); local K=require('lh_contracts')
+local s=C.new('ravenclaw'); local c=C.clock(1890,10,6,550); local r=R.new()
+local function v(key,broken,repairing,wall)
+  return {key=key,actor=key,map='m',player='p',day=c.day,stamp=c.stamp,wall=wall,broken=broken,repairing=repairing,repairable=true}
+end
+R.before(r,v('a',true,false,1),true)
+assert(not R.after(r,v('a',true,true,2),c))
+local e=assert(R.complete(r,v('a',false,false,3),c))
+assert(C.apply(s,e) and s.career.artificer==2)
+assert(not R.complete(r,v('a',false,false,4),c))
+R.before(r,v('a',true,false,5),true)
+assert(not C.apply(s,assert(R.after(r,v('a',false,false,6),c))))
+R.before(r,v('b',true,false,7),false)
+assert(not R.after(r,v('b',false,false,8),c))
+R.before(r,v('b',true,false,9),true)
+R.after(r,v('b',true,true,10),c)
+R.before(r,v('b',true,true,11),false)
+R.after(r,v('b',true,true,12),c)
+assert(not R.complete(r,v('b',false,false,13),c))
+assert(#M.advanced(s,c,{observe_spell_effect=true})==0)
+s.academy.completed=true
+local offers=M.advanced(s,c,{observe_spell_effect=true}); assert(#offers==3)
+assert(C.apply(s,offers[1]))
+for i,spell in ipairs({'accio','reparo'}) do assert(C.apply(s,{id='spell:'..i,kind='spell',day=c.day,minute=c.minute,subject='charms',spell=spell})) end
+assert(C.apply(s,assert(M.completion(s,c,'charms'))))
+assert(s.points.ravenclaw==0 and s.xp.charms==7)
+assert(#M.advanced(s,c,{observe_spell_effect=true})==2)
+assert(#K.offers(s,c,{observe_repairs=true})==1)
+print('PASS: observed repair and graduate independent practicals')

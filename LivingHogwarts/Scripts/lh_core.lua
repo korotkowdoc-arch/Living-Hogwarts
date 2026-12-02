@@ -31,7 +31,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3},relax={2,1}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},field_counts={},field_visits={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},academy=Terms.new()}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},assignment_advanced={},repairs={},repair_daily={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},field_counts={},field_visits={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},academy=Terms.new()}
 end
 function M.active(c,s)
   if s and s.academy and s.academy.completed then return nil end
@@ -137,14 +137,17 @@ function M.apply(s,e)
     if (s.practice[k] or 0)>=20 then return false,'daily practice cap' end
     add(s.practice,k,1)
     -- Attempt is recorded separately; successful spell XP requires a completion event.
-  elseif e.kind=='assignment' or e.kind=='assignment_v2' then
+  elseif e.kind=='assignment' or e.kind=='assignment_v2' or e.kind=='assignment_advanced' then
     if not subjects[e.subject] or not validid(e.reason) then return false,'invalid assignment' end
     local k=e.day..':'..e.subject..':'..e.reason
     if s.assignments[k] then return false,'already assigned' end
-    if e.kind=='assignment_v2' then
+    if e.kind=='assignment_v2' or e.kind=='assignment_advanced' then
       if assignment_reason(e.subject)~=e.reason or not bounded(e.minute,0,1439) then return false,'invalid curriculum' end
       local l=M.active{weekday=(e.day+3)%7,minute=e.minute}
-      if not l or l[3]~=e.subject then return false,'outside scheduled practical' end
+      if e.kind=='assignment_advanced' then
+        if not s.academy.completed then return false,'advanced practical requires graduation' end
+        s.assignment_advanced[k]=true
+      elseif not l or l[3]~=e.subject then return false,'outside scheduled practical' end
       s.assignment_progress[k]={}
     end
     s.assignments[k]='open'
@@ -158,7 +161,7 @@ function M.apply(s,e)
       local n=0 for _ in pairs(p) do n=n+1 end
       if n<2 then return false,'practical incomplete' end
     elseif p then return false,'legacy event cannot finish new practical' end
-    s.assignments[k]='done'; add(s.xp,e.subject,e.amount); add(s.points,s.house,3)
+    s.assignments[k]='done'; add(s.xp,e.subject,e.amount); if not s.assignment_advanced[k] then add(s.points,s.house,3) end
   elseif e.kind=='craft' then
     if (e.subject~='potions' and e.subject~='herbology') or not validid(e.reason) or not bounded(e.amount,1,1000) then return false,'invalid craft' end
     local k=e.subject..':'..e.reason
@@ -197,6 +200,14 @@ function M.apply(s,e)
       local bonus=math.max(0,math.min(1,15-(s.career_daily[day] or 0)))
       add(s.career_daily,day,bonus); add(s.career,'forage',bonus)
     end
+  elseif e.kind=='repair' then
+    if not validid(e.reason) or e.spell~='reparo' or e.subject~='charms' then return false,'invalid repair' end
+    local key=e.day..':'..e.reason
+    if s.repair_daily[key] then return false,'already repaired today' end
+    s.repair_daily[key]=true; add(s.repairs,e.reason,1)
+    local day=e.day..':artificer'
+    local bonus=math.max(0,math.min(2,20-(s.career_daily[day] or 0)))
+    add(s.career_daily,day,bonus); add(s.career,'artificer',bonus)
   elseif e.kind=='expense' then
     if not validid(e.reason) or not bounded(e.amount,1,100000) then return false,'invalid expense' end
     add(s.expenses,e.reason,e.amount)

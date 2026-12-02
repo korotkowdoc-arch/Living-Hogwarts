@@ -25,6 +25,16 @@ function M.assignment(c,l)
     return {id='assignment:'..key,kind='assignment_v2',day=c.day,minute=c.minute,subject=l[3],reason=reason}
   end
 end
+function M.advanced(state,c,cfg)
+  if not state.academy.completed then return {} end
+  local out={}
+  local enabled={charms=cfg.observe_spell_effect,defence=cfg.observe_spell_effect,transfiguration=cfg.observe_spell_effect,potions=cfg.observe_crafting,herbology=cfg.observe_crafting,beasts=cfg.observe_beasts}
+  for _,sub in ipairs({'charms','defence','transfiguration','potions','herbology','beasts'}) do
+    local e=M.assignment(c,{0,0,sub})
+    if enabled[sub] and not state.assignments[c.day..':'..sub..':'..e.reason] then e.kind='assignment_advanced'; out[#out+1]=e end
+  end
+  return out
+end
 function M.completion(state,c,subject)
   local key=c.day..':'..subject
   local reason=subject=='beasts' and 'care' or ((subject=='potions' or subject=='herbology') and 'craft' or 'practice')

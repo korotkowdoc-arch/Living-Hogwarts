@@ -38,6 +38,8 @@ local Dialogue=require('lh_dialogue')
 local home=Home.new()
 local world=World.new()
 local dialogue=Dialogue.new()
+local Repair=require('lh_repair')
+local repair=Repair.new()
 local meeting_activity='any'
 local StationLife=require('lh_station_life')
 local Furniture=require('lh_furniture')
@@ -83,7 +85,7 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
+  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -162,6 +164,7 @@ local function tick()
       identity=current; store=Store.new(identity.house); s=store.state
     elseif not current and identity then reset_session('identity unavailable') end
     last_clock=c; last_snapshot=snap; actor=snap and snap.actor or nil
+    Repair.expire(repair,c,os.time())
     local msg=Core.tick(s,c)
     if msg then notify(msg) end
     if identity and not suspended then
@@ -363,7 +366,10 @@ end
 key('F7',function()
   local c=clock(); local current=Game.identity()
   if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
-  if C.academic_programme and not s.academy.start then local e=Terms.start(s,c); if e then commit(e) end
+  if s.academy.completed then
+    local n=0; for _,e in ipairs(Magic.advanced(s,c,C)) do if commit(e) then n=n+1 end end
+    notify(n>0 and ('Свободные практикумы: '..n) or 'Практикумы — в дневнике Ctrl+F4')
+  elseif C.academic_programme and not s.academy.start then local e=Terms.start(s,c); if e then commit(e) end
   elseif C.academic_programme then for _,line in ipairs(Terms.lines(s,c)) do log(line) end; notify('Учебная программа — в дневнике Ctrl+F4')
   else notify(School.status(s,c)) end
 end,true)
@@ -410,7 +416,7 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
@@ -492,6 +498,29 @@ local function activity(e)
   end
 end
 local function probes()
+  if C.observe_repairs then
+    hook('/Script/Phoenix.ObjectStateInfo:Repair',function(ctx,instigator)
+      safe('repair before',function()
+        local c=clock()
+        local v=identity and not suspended and not restart_pending and Game.repair_view(ctx:get(),c) or nil
+        local player=v~=nil and safe('repair instigator',function() return Game.same_player(instigator:get()) end)==true
+        Repair.before(repair,v,player)
+      end)
+    end,function(ctx)
+      safe('repair after',function()
+        local c=clock()
+        local v=identity and not suspended and not restart_pending and Game.repair_view(ctx:get(),c) or nil
+        local e=Repair.after(repair,v,c); if e then commit(e) end
+      end)
+    end)
+    hook('/Script/Phoenix.RepairComponent:EntireRepairComplete',function(ctx)
+      safe('repair completion',function()
+        if not identity or suspended or restart_pending then return end
+        local c=clock(); local e=Repair.complete(repair,Game.repair_component_view(ctx:get(),c),c)
+        if e then commit(e) end
+      end)
+    end)
+  end
   if C.observe_world_events then
     hook('/Script/Phoenix.WorldEventLocationActor:MarkEventAsCompleted',function(ctx)
       safe('world event pre',function() if identity and not suspended and not restart_pending then World.before(world,Game.world_event_context(ctx:get()),clock()) end end)

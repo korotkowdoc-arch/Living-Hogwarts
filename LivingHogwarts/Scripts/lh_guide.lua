@@ -8,7 +8,7 @@ local Contracts=require('lh_contracts')
 local NPC=require('lh_npc')
 local Terms=require('lh_terms')
 local subjects={{'charms','Заклинания'},{'defence','Защита'},{'transfiguration','Трансфигурация'},{'potions','Зельеварение'},{'herbology','Травология'},{'beasts','Уход за существами'},{'astronomy','Астрономия'}}
-local careers={{'potions','Зельевар'},{'herbology','Травник'},{'beasts','Смотритель существ'},{'trade','Торговец'},{'forage','Сборщик'},{'explorer','Исследователь'},{'flight','Полёты'}}
+local careers={{'potions','Зельевар'},{'herbology','Травник'},{'beasts','Смотритель существ'},{'trade','Торговец'},{'forage','Сборщик'},{'explorer','Исследователь'},{'flight','Полёты'},{'artificer','Мастер восстановления'}}
 local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт',meeting='Запланированная встреча',relax='Совместный отдых'}
 local function count(t) local n=0 for _ in pairs(t or {}) do n=n+1 end return n end
 local function time(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
@@ -43,6 +43,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
     lesson[#lesson+1]=sub[2]..': XP '..q.xp..', уровень '..Core.level(s,sub[1])..current
     if sub[1]~='astronomy' then lesson[#lesson+1]='  Квалификация '..q.tier..'/3, практикумы '..q.days..'/'..math.min(9,q.required_days) end
   end
+  if s.academy.completed then lesson[#lesson+1]='Ctrl+F7 — принять свободные практикумы, без обязательных уроков.' end
   lesson[#lesson+1]='Изучено созвездий: '..count(s.constellations)
   pages[#pages+1]=page('Учёба и мастерство',lesson)
   if cfg.academic_programme then pages[#pages+1]=page('Учебная программа',Terms.lines(s,c)) end
@@ -74,6 +75,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   work[#work+1]='Виды покупок: '..count(s.purchases)..' | Сбора: '..count(s.foraged)
   work[#work+1]='Посещённые ориентиры: '..count(s.landmarks)
   work[#work+1]='Полёты: '..s.flight.metres..' м'
+  work[#work+1]='Разных восстановленных объектов: '..count(s.repairs)
   work[#work+1]='События мира, отмеченные рядом: '..count(s.world_events)
   pages[#pages+1]=page('Профессии и исследования',work)
   local ledger={'Подтверждённые продажи сегодня: '..(s.trade_daily_count[c.day] or 0),'Выручка сегодня: '..(s.trade_daily[c.day] or 0)}

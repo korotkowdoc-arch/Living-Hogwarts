@@ -6,6 +6,7 @@ return {
   -- Passive observers do not modify native game state. Active experiments require explicit opt-in.
   observe_spell_start=true,
   observe_spell_effect=true,
+  observe_repairs=true, -- read-only real object state transitions
   observe_interactions=true,
   practical_assignments=true,
   observe_crafting=true,

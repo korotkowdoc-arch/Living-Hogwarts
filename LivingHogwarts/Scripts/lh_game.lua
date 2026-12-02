@@ -494,6 +494,31 @@ function G.use_food(cfg)
     return lib:UseItemByName(character,item,variation)==true
   end)==true
 end
+function G.repair_view(info,c)
+  return safe(function()
+    if not c or not valid(info) then return nil end
+    local actor=info.Actor
+    local player=G.player()
+    if not valid(actor) or not valid(player) or G.same_player(actor) then return nil end
+    local name=actor:GetFullName()
+    local map=name:match(' (%S+)%.PersistentLevel%.')
+    if not map or player:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    local a,b=pos(actor),pos(player)
+    if (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2>3000^2 then return nil end
+    local h1,h2=0,0
+    for i=1,#name do h1=(h1*131+name:byte(i))%2147483647; h2=(h2*257+name:byte(i))%2147483629 end
+    return {key=h1..':'..h2,actor=name,map=map,player=player:GetFullName(),day=c.day,stamp=c.stamp,wall=os.time(),broken=info:IsInNeedOfRepair(),repairable=info:IsRepairable(),repairing=info:IsRepairing()}
+  end)
+end
+function G.repair_component_view(comp,c)
+  return safe(function()
+    if not valid(comp) then return nil end
+    local actor=comp:GetOwner()
+    local lib=StaticFindObject('/Script/Phoenix.Default__ObjectStateManager')
+    if not valid(actor) or not valid(lib) then return nil end
+    return G.repair_view(lib:GetObjectStateInfo(actor),c)
+  end)
+end
 function G.sale_view(item)
   return safe(function()
     return G.inventory_view(item.CharacterID,item.ItemName,item.HolderID,item.Variation,item.Stolen)

@@ -7,13 +7,14 @@ C.specs={
   trade={label='Торговец: три разных проданных предмета',need=3,bonus=5},
   forage={label='Сборщик: три разных добытых ингредиента',need=3,bonus=5},
   explorer={label='Исследователь: завершить полевое поручение',need=1,bonus=5,graduate=true},
-  flight={label='Лётчик: два подтверждённых отрезка полёта',need=2,bonus=5,graduate=true}
+  flight={label='Лётчик: два подтверждённых отрезка полёта',need=2,bonus=5,graduate=true},
+  artificer={label='Мастер восстановления: три разных восстановленных объекта',need=3,bonus=5,graduate=true}
 }
-C.order={'potions','herbology','beasts','trade','forage','explorer','flight'}
+C.order={'potions','herbology','beasts','trade','forage','explorer','flight','artificer'}
 local function count(t) local n=0 for _ in pairs(t or {}) do n=n+1 end return n end
 local function key(day,job) return day..':'..job end
 function C.offers(s,c,cfg)
-  local enabled={potions=cfg.observe_crafting,herbology=cfg.observe_crafting,beasts=cfg.observe_beasts,trade=cfg.observe_trade,forage=cfg.observe_inventory,explorer=cfg.field_trips,flight=cfg.observe_flight}
+  local enabled={potions=cfg.observe_crafting,herbology=cfg.observe_crafting,beasts=cfg.observe_beasts,trade=cfg.observe_trade,forage=cfg.observe_inventory,explorer=cfg.field_trips,flight=cfg.observe_flight,artificer=cfg.observe_repairs}
   local out={}
   for _,job in ipairs(C.order) do
     if enabled[job] and (not C.specs[job].graduate or s.academy.completed) and (job~='explorer' or s.academy.completed or not s.field_daily[c.day]) and not s.contracts[key(c.day,job)] then
@@ -48,7 +49,8 @@ function C.track(s,e)
   elseif e.kind=='trade' and e.npc then job='trade'; token=e.npc
   elseif e.kind=='forage' then job='forage'; token=e.reason
   elseif e.kind=='field_done' then job='explorer'; token=e.id
-  elseif e.kind=='flight' then job='flight'; token=e.id end
+  elseif e.kind=='flight' then job='flight'; token=e.id
+  elseif e.kind=='repair' then job='artificer'; token=e.reason end
   if not job or not token then return end
   local t=s.contracts[key(e.day,job)]
   if t and t.status=='active' and count(t.progress)<t.need then t.progress[token]=true end
