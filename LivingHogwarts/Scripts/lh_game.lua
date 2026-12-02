@@ -630,6 +630,101 @@ local function current_station(o)
     if valid(sc) and sc:IsStationActive()==true then return sc end
   end)
 end
+-- Only configured, nearby, loaded station components. No constructed query structs.
+function G.furniture_view()
+  return safe(function()
+    local ctl=G.controlled()
+    if not ctl or ctl.travel~='foot' or ctl.player:IsDead()~=false then return nil end
+    local q=ctl.player
+    local actor=q:GetFullName()
+    local map=actor:match(' (%S+)%.PersistentLevel%.')
+    if not map then return nil end
+    local sc=q:GetCurrentStation()
+    local st=q:GetCharacterStateInfo()
+    if not valid(st) then return nil end
+    return {actor=actor,map=map,key=valid(sc) and sc:GetFullName() or false,asleep=st:IsAsleep()}
+  end)
+end
+local function furniture_selection(cfg,player,expected)
+  local v=G.furniture_view()
+  if not v or v.key~=false then return nil end
+  local pp=pos(player)
+  local best,bestd
+  for _,o in ipairs(FindAllOf('Station') or {}) do
+    safe(function()
+      if not valid(o) or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=v.map then return end
+      local sc=o:GetStationComponent()
+      if not valid(sc) or sc:IsStationActive()~=true then return end
+      local entry=(cfg.furniture_actions or {})[o:GetFullName()]
+      if type(entry)~='table' then return end
+      local kind=entry.kind
+      if kind=='bed' then
+        if sc:IsABed()~=true or entry.action~=143 then return end
+        local own=G.own_bed()
+        if not own or own.actor~=o:GetFullName() then return end
+      elseif kind=='seat' then
+        if sc:IsAChair()~=true or sc:WillParticipateInSit()~=true or (entry.action~=146 and entry.action~=147 and entry.action~=117) then return end
+      else return end
+      local idx=sc:GetClosestConnection(player)
+      if type(idx)~='number' or idx~=math.floor(idx) or idx<0 or idx>=sc:GetNumConnections() then return end
+      local tr=sc:GetConnectionStartTransform(idx)
+      local at=tr.Translation
+      local d=(pp.x-at.X)^2+(pp.y-at.Y)^2+(pp.z-at.Z)^2
+      if d>200^2 then return end
+      local candidate={actor=v.actor,map=v.map,key=sc:GetFullName(),name=o:GetFullName(),kind=kind,action=entry.action,index=idx}
+      if expected and (candidate.key~=expected.key or candidate.index~=expected.index or candidate.action~=expected.action or candidate.kind~=expected.kind) then return end
+      if not bestd or d<bestd then best,bestd=candidate,d end
+    end)
+  end
+  return best
+end
+function G.furniture_select(cfg)
+  return safe(function()
+    local player=free_player(true)
+    if player then return furniture_selection(cfg,player) end
+  end)
+end
+local function furniture_ui_ready()
+  local ui=FindFirstOf('UIManager')
+  return valid(ui) and ui:IsAsyncScreenLoadInProgress()==false
+end
+local function furniture_dispatch(player,station,desired,action,index)
+  local db=StaticFindObject('/Script/Phoenix.Default__UI_DB_Library')
+  local enums=StaticFindObject('/Script/Phoenix.Default__SocialEnumsBlueprintLibrary')
+  if not valid(db) or not valid(enums) then return false end
+  local name=enums:GetSocialActionTypeNameFromID(action)
+  if not G.item_id(name) then return false end
+  return db:ChooseStationQueryDataBP(player,station,desired,name,index)==true
+end
+function G.furniture_enter(cfg,expected)
+  return safe(function()
+    local player=free_player(true)
+    if not player or not furniture_ui_ready() then return false end
+    local comp=player.AblAbilityComponent
+    if not valid(comp) or comp:IsPlayingAbility()~=false then return false end
+    local t=furniture_selection(cfg,player,expected)
+    if not t or t.actor~=expected.actor or t.map~=expected.map then return false end
+    for _,o in ipairs(FindAllOf('Station') or {}) do
+      if valid(o) and o:GetFullName()==t.name then
+        local sc=o:GetStationComponent()
+        if valid(sc) and sc:GetFullName()==t.key and sc:IsStationActive()==true then
+          return furniture_dispatch(player,sc,5,t.action,t.index)
+        end
+      end
+    end
+    return false
+  end)==true
+end
+function G.furniture_leave(expected)
+  return safe(function()
+    local v=G.furniture_view()
+    local player=G.player()
+    if not v or not player or v.actor~=expected.actor or v.map~=expected.map or v.key~=expected.key or player:InCombatMode()~=false or not furniture_ui_ready() then return false end
+    local sc=player:GetCurrentStation()
+    if not valid(sc) or sc:GetFullName()~=expected.key then return false end
+    return furniture_dispatch(player,sc,7,expected.action,expected.index)
+  end)==true
+end
 function G.station_context(p,s)
   return safe(function()
     local sc=current_station(p)

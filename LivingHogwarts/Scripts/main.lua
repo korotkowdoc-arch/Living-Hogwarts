@@ -39,6 +39,8 @@ local home=Home.new()
 local world=World.new()
 local dialogue=Dialogue.new()
 local StationLife=require('lh_station_life')
+local Furniture=require('lh_furniture')
+local furniture=Furniture.new()
 local Terms=require('lh_terms')
 local Input=require('lh_input')
 local Zones=require('lh_zones')
@@ -78,7 +80,7 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Input.reset(guide_input)
+  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Furniture.reset(furniture); Input.reset(guide_input)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -161,6 +163,9 @@ local function tick()
       if home.pending then local e=Home.poll(home,c,snap,os.time()); if e then commit(e) end end
       if dialogue.pending then local result=Dialogue.poll(dialogue,c,Game.current_dialogue(),os.time()); if result then log('Native dialogue asset: '..result) end end
     end
+    if C.experimental_furniture and identity and not suspended and (furniture.request or furniture.owned) then
+      local msg=Furniture.poll(furniture,Game.furniture_view(),os.time()); if msg then notify(msg) end
+    end
     if C.npc_life and identity and not suspended then
       for _,e in ipairs(NPC.completions(s,c)) do commit(e) end
       if snap and snap.travel=='foot' and snap.combat==false and NPC.has_active_meeting(s,c) then
@@ -236,6 +241,15 @@ local function key(k,fn,modified)
   end) end
 end
 key('F10',status)
+if C.experimental_furniture then
+  key('F3',function()
+    local current=Game.identity()
+    if not identity or suspended or restart_pending or not current or current.name~=identity.name or current.house~=identity.house then return end
+    local view=Game.furniture_view()
+    local target=not furniture.owned and not furniture.request and Game.furniture_select(C) or nil
+    notify(Furniture.press(furniture,view,target,os.time(),function(t) return Game.furniture_enter(C,t) end,Game.furniture_leave))
+  end)
+end
 if C.experimental_home_wait then
   key('F2',function()
     local c=clock(); local current=Game.identity()
@@ -366,7 +380,7 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Input.reset(guide_input); cast_debounce={}
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Furniture.reset(furniture); Input.reset(guide_input); cast_debounce={}
   guide_index=0; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')

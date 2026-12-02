@@ -7,6 +7,8 @@ return {
   -- experimental_field_navigation=true,
   -- dual_sense_telemetry=true,
   -- gamepad_guide={enabled=true,keys={'Gamepad_LeftThumbstick','Gamepad_RightThumbstick'},hold=1.0},
+  -- experimental_furniture=true,
+  -- furniture_actions={['exact Station full name']={kind='seat',action=146}},
   -- experimental_home_wait=true,
   -- experimental_dialogue_assets=true,
   -- dialogue_assets={},
