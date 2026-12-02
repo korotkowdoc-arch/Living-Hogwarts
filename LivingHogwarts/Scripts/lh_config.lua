@@ -12,6 +12,7 @@ return {
   observe_trade=true,
   observe_inventory=true, -- actual count deltas; purchases/foraging, never changes inventory
   daily_contracts=true,
+  academic_programme=true,
   npc_life=true,
   observe_world_events=true,
   observe_stations=true, -- actual native station membership, optional compatibility with furniture mods

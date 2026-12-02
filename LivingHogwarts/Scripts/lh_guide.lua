@@ -6,6 +6,7 @@ local Field=require('lh_field')
 local G={}
 local Contracts=require('lh_contracts')
 local NPC=require('lh_npc')
+local Terms=require('lh_terms')
 local subjects={{'charms','Заклинания'},{'defence','Защита'},{'transfiguration','Трансфигурация'},{'potions','Зельеварение'},{'herbology','Травология'},{'beasts','Уход за существами'},{'astronomy','Астрономия'}}
 local careers={{'potions','Зельевар'},{'herbology','Травник'},{'beasts','Смотритель существ'},{'trade','Торговец'},{'forage','Сборщик'},{'explorer','Исследователь'},{'flight','Полёты'}}
 local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт',meeting='Запланированная встреча',relax='Совместный отдых'}
@@ -43,6 +44,7 @@ function G.pages(s,c,identity,cfg,npc_lines)
   end
   lesson[#lesson+1]='Изучено созвездий: '..count(s.constellations)
   pages[#pages+1]=page('Учёба и мастерство',lesson)
+  if cfg.academic_programme then pages[#pages+1]=page('Учебная программа',Terms.lines(s,c)) end
   local relations={}
   for id,r in pairs(s.relationships) do
     local last=r.memory[#r.memory]

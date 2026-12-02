@@ -39,6 +39,7 @@ local home=Home.new()
 local world=World.new()
 local dialogue=Dialogue.new()
 local StationLife=require('lh_station_life')
+local Terms=require('lh_terms')
 local station_life=StationLife.new()
 local guide_index=0
 local field_cache={map=nil,id=nil,target=nil,wall=0}
@@ -103,6 +104,8 @@ local function commit(e)
   elseif e.kind=='qualification' then notify('Получена квалификация Living Hogwarts: '..e.subject..' '..e.amount..'/3')
   elseif e.kind=='routine' then log('Observed rest interval')
   elseif e.kind=='dialogue' then log('Observed NPC choice: '..e.npc..' '..e.reason..' '..e.score)
+  elseif e.kind=='academy_start' then notify('Начата учебная программа Living Hogwarts')
+  elseif e.kind=='academy_term' then notify(e.amount==3 and 'Авторская учебная программа завершена!' or ('Учебный этап зачтён: '..e.amount..'/3'))
   elseif e.kind=='station_life' then log('Verified native station activity: '..e.reason)
   elseif e.kind=='social' and e.activity=='relax' then notify('Совместный отдых: '..e.npc..' | доверие +2')
   elseif e.kind=='social' and e.activity=='meal' then notify('Совместное время за столом: '..e.npc..' | доверие +1')
@@ -157,6 +160,9 @@ local function tick()
     end
     if C.npc_life and identity and not suspended then
       for _,e in ipairs(NPC.completions(s,c)) do commit(e) end
+    end
+    if C.academic_programme and identity and not suspended then
+      local e=Terms.advance(s,c); if e then commit(e) end
     end
     if C.daily_contracts and identity and not suspended then
       for _,e in ipairs(Contracts.completions(s,c)) do commit(e) end
@@ -278,7 +284,13 @@ if C.field_trips then
     local c=clock(); if c and identity then local e=Field.cancel(Field.active(s,c),c,store.count+1); if e then commit(e); Field.reset(field) end end
   end,true)
 end
-key('F7',function() if identity then local c=clock(); if c then notify(School.status(s,c)) end end end,true)
+key('F7',function()
+  local c=clock(); local current=Game.identity()
+  if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+  if C.academic_programme and not s.academy.start then local e=Terms.start(s,c); if e then commit(e) end
+  elseif C.academic_programme then for _,line in ipairs(Terms.lines(s,c)) do log(line) end; notify('Учебная программа — в дневнике Ctrl+F4')
+  else notify(School.status(s,c)) end
+end,true)
 if C.experimental_conversation_actions or C.experimental_dialogue_assets then
   key('F6',function()
     local c=clock(); local current=Game.identity(); local r=life.recent
@@ -329,6 +341,15 @@ local function hook(path,fn,post)
   if ok then registered[path]=true; log('observing '..path) else log('hook unavailable: '..tostring(err)) end
 end
 local function lifecycle()
+  hook('/Script/Phoenix.PhoenixGameInstance:LoadGame',function(ctx,slot,index)
+    safe('native load slot',function()
+      local name=Game.text(slot:get()); local i=index:get()
+      if name and type(i)=='number' then log('Native load requested: slot='..name..' index='..i..' (no automatic profile attachment)') end
+    end)
+  end)
+  hook('/Script/Phoenix.SaveManager:ExecutePostGameSave',function()
+    log('Native save lifecycle observed; exact-byte checkpoint requires matched offline profile')
+  end)
   hook('/Script/Engine.PlayerController:ClientRestart',function()
     restart_pending=true
   end)
