@@ -857,6 +857,46 @@ function G.station_context(p,s)
     return out
   end)
 end
+-- Observe a naturally occupied station during a specific player-planned meeting.
+-- No follower assignment, teleport, schedule edits or assumption of consent.
+function G.station_meeting(s,id)
+  return safe(function()
+    if not s or not s.station or not id or s.station.partner or s.travel~='foot' or s.combat~=false or s.asleep~=false then return nil end
+    local p=G.player()
+    if not valid(p) or p:GetFullName()~=s.actor then return nil end
+    local sc=current_station(p)
+    if not valid(sc) or sc:GetFullName()~=s.station.key then return nil end
+    local owner=sc:GetOwner()
+    if not valid(owner) then return nil end
+    local candidates=FindAllOf('Biped_Character') or {}
+    local match
+    for _,actor in ipairs(candidates) do
+      if G.npc_id(actor)==id and valid(actor) and actor:GetFullName():match(' (%S+)%.PersistentLevel%.')==s.map then
+        if match then return nil end
+        match=actor
+      end
+    end
+    if not valid(match) or match:IsDead()~=false or match:InCombatMode()~=false then return nil end
+    local st=match:GetCharacterStateInfo()
+    if not valid(st) or st:IsAsleep()~=false then return nil end
+    local a,b=pos(p),pos(match)
+    if not a or not b or (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2>350^2 then return nil end
+    local other=current_station(match)
+    if not valid(other) then
+      local pm=FindAllOf('PopulationManager') or {}
+      if #pm==1 and valid(pm[1]) then
+        local se=pm[1]:GetScheduledEntityFromActor(match,false)
+        if valid(se) then other=current_station(se) end
+      end
+    end
+    if not valid(other) then return nil end
+    local other_owner=other:GetOwner()
+    if not valid(other_owner) or other_owner:GetFullName()~=owner:GetFullName() then return nil end
+    local kinds={[4]='library',[5]='library',[54]='library',[60]='library',[23]='dining',[24]='dining',[25]='dining',[18]='dining',[61]='dining',[62]='dining',[1]='lounge',[2]='lounge',[7]='lounge',[8]='lounge',[11]='lounge',[12]='lounge',[13]='lounge',[14]='lounge',[19]='lounge',[20]='lounge',[26]='lounge',[31]='lounge',[44]='lounge',[45]='lounge'}
+    if kinds[other:GetPropType()]~=s.station.kind then return nil end
+    return {id=id,key=other:GetFullName()}
+  end)
+end
 function G.gamepad_chord(keys)
   return safe(function()
     local ctl=G.controlled()

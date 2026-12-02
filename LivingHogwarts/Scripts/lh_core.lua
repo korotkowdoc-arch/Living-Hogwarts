@@ -259,6 +259,12 @@ function M.apply(s,e)
     local k=e.day..':'..e.reason
     if s.station_days[k] then return false,'already recorded' end
     s.station_days[k]=e.amount
+  elseif e.kind=='station_meeting' then
+    local t=validid(e.npc) and s.meetings[e.day..':'..e.npc]
+    local r=validid(e.npc) and s.relationships[e.npc]
+    if not t or not r or t.status~='planned' or t.evidence or (e.activity~='study' and e.activity~='meal' and e.activity~='relax') or (t.activity~='any' and t.activity~=e.activity) or not bounded(e.minute,t.start,t.finish) then return false,'no matching planned station meeting' end
+    r.memory[#r.memory+1]={day=e.day,activity='station_meeting',station_activity=e.activity}
+    if #r.memory>30 then table.remove(r.memory,1) end
   elseif e.kind=='home_wait' then
     if e.reason~='morning' or not bounded(e.amount,1,660) or not bounded(e.minute,420,430) or s.home_waits[e.day] then return false,'invalid morning wait' end
     s.home_waits[e.day]=e.amount

@@ -34,6 +34,19 @@ end
 local function active(t,c)
   return t.day==c.day and t.status=='planned' and not t.evidence and c.minute>=t.start and c.minute<=t.finish
 end
+-- Only a single eligible planned partner is resolved for the station observer.
+function N.station_partner(state,c,kind)
+  local activity=({library='study',dining='meal',lounge='relax'})[kind]
+  if not activity then return nil end
+  local found
+  for _,t in pairs(state.meetings) do
+    if active(t,c) and (t.activity==activity or t.activity=='any') then
+      if found then return nil end
+      found=t.npc
+    end
+  end
+  return found
+end
 function N.has_active_meeting(state,c)
   for _,t in pairs(state.meetings) do if active(t,c) then return true end end
   return false
@@ -100,7 +113,7 @@ function N.apply(state,e)
 end
 function N.track(state,e)
   local shared={study=true,meal=true,walk=true,adventure=true,relax=true}
-  if not (e.kind=='dialogue' or (e.kind=='social' and shared[e.activity]) or (e.kind=='field_done' and e.activity=='companion')) or not id(e.npc) or type(e.minute)~='number' then return end
+  if not (e.kind=='dialogue' or ((e.kind=='social' or e.kind=='station_meeting') and shared[e.activity]) or (e.kind=='field_done' and e.activity=='companion')) or not id(e.npc) or type(e.minute)~='number' then return end
   local t=state.meetings[e.day..':'..e.npc]
   local activity=e.kind=='dialogue' and 'talk' or e.kind=='field_done' and 'adventure' or e.activity
   if t and t.status=='planned' and (t.activity=='any' or t.activity==activity) and e.minute>=t.start and e.minute<=t.finish then

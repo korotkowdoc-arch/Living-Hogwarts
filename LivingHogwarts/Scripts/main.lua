@@ -196,6 +196,11 @@ local function tick()
       local e=Flight.sample(flight,snap,store.count+1); if e then commit(e) end
     else Flight.reset(flight) end
     if C.observe_stations and identity and not suspended then
+      if C.npc_life and snap and snap.station and not snap.station.partner then
+        local target=NPC.station_partner(s,c,snap.station.kind)
+        local match=target and Game.station_meeting(snap,target)
+        if match then snap.station.partner=match.id; snap.station.partner_key=match.key; snap.station.planned=true end
+      end
       for _,e in ipairs(StationLife.sample(station_life,snap)) do commit(e) end
     else StationLife.reset(station_life) end
     if C.observe_life and identity and not suspended then
