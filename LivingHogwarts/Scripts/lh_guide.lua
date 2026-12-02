@@ -105,7 +105,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   pages[#pages+1]=page('Рабочие задания дня',Contracts.status(s,c))
   if npc_lines then
     pages[#pages+1]=page('Знакомые поблизости',npc_lines)
-    local plans=NPC.meetings(s,c,cfg); plans[#plans+1]='Ctrl+F10 после взаимодействия — личный план встречи (не обещание NPC).'
+    local plans=NPC.meetings(s,c,cfg); plans[#plans+1]='F5 — выбрать занятие; Ctrl+F10 после взаимодействия — личный план встречи (не обещание NPC).'
     pages[#pages+1]=page('Встречи',plans)
   end
   return pages

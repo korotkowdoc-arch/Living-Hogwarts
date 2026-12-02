@@ -23,7 +23,7 @@ return {
   furniture_actions={}, -- full Station name -> {kind='seat',action=146}; own bed: kind='bed',action=143
   experimental_home_wait=false, -- F2 at own bed, native time wait only; separate test save
   experimental_dialogue_assets=false, -- Ctrl+F6; explicit loaded Creator Kit conversation asset
-  dialogue_assets={}, -- NPC id -> {id='verified_conversation_id',path='/Game/...'}
+  dialogue_assets={}, -- NPC id -> single asset or ordered variants with min_trust, meeting_activity, graduate, priority
   observe_astronomy=true,
   native_guide=true,
   gamepad_guide={enabled=false,keys={'Gamepad_LeftThumbstick','Gamepad_RightThumbstick'},hold=1.0}, -- opt-in; native actions are not suppressed -- native Phoenix popup, log/HUD fallback

@@ -69,20 +69,28 @@ function N.lines(n,s,cfg)
   if #lines==0 then lines[1]='Знакомые персонажи поблизости не обнаружены.' end
   return lines
 end
-function N.plan(state,c,npc)
+N.activities={'any','talk','walk','study','meal','relax','adventure'}
+N.activity_labels={any='любое совместное занятие',talk='беседа',walk='прогулка',study='совместная учёба',meal='время за столом',relax='совместный отдых',adventure='путешествие'}
+function N.next_activity(activity)
+  for i,v in ipairs(N.activities) do if v==activity then return N.activities[i%#N.activities+1] end end
+  return 'any'
+end
+function N.plan(state,c,npc,activity)
+  activity=activity or 'any'
+  if not N.activity_labels[activity] then return nil end
   if not id(npc) or not state.relationships[npc] then return nil end
   local start=c.minute+15
   if start+60>=1440 then return nil end
   local key=c.day..':'..npc
   if state.meetings[key] then return nil end
-  return {id='meet_plan:'..key,kind='meet_plan',day=c.day,minute=c.minute,npc=npc,score=start,amount=start+60}
+  return {id='meet_plan:'..key,kind='meet_plan',day=c.day,minute=c.minute,npc=npc,score=start,amount=start+60,activity=activity}
 end
 function N.apply(state,e)
   if not id(e.npc) then return false,'invalid meeting npc' end
   local key=e.day..':'..e.npc
   if e.kind=='meet_plan' then
-    if not state.relationships[e.npc] or state.meetings[key] or type(e.minute)~='number' or e.score~=e.minute+15 or e.amount~=e.score+60 or e.amount>=1440 then return false,'invalid meeting plan' end
-    state.meetings[key]={npc=e.npc,day=e.day,start=e.score,finish=e.amount,status='planned'}
+    if not N.activity_labels[e.activity or 'any'] or not state.relationships[e.npc] or state.meetings[key] or type(e.minute)~='number' or e.score~=e.minute+15 or e.amount~=e.score+60 or e.amount>=1440 then return false,'invalid meeting plan' end
+    state.meetings[key]={npc=e.npc,day=e.day,start=e.score,finish=e.amount,status='planned',activity=e.activity or 'any'}
   elseif e.kind=='meet_done' then
     local t=state.meetings[key]
     if not t or t.status~='planned' or type(e.minute)~='number' or e.minute<t.start or e.minute>=1440 or not t.evidence_by_id or not t.evidence_by_id[e.reason] or e.minute<t.evidence_by_id[e.reason].minute then return false,'no matching meeting evidence' end
@@ -94,7 +102,8 @@ function N.track(state,e)
   local shared={study=true,meal=true,walk=true,adventure=true,relax=true}
   if not (e.kind=='dialogue' or (e.kind=='social' and shared[e.activity]) or (e.kind=='field_done' and e.activity=='companion')) or not id(e.npc) or type(e.minute)~='number' then return end
   local t=state.meetings[e.day..':'..e.npc]
-  if t and t.status=='planned' and e.minute>=t.start and e.minute<=t.finish then
+  local activity=e.kind=='dialogue' and 'talk' or e.kind=='field_done' and 'adventure' or e.activity
+  if t and t.status=='planned' and (t.activity=='any' or t.activity==activity) and e.minute>=t.start and e.minute<=t.finish then
     t.evidence_by_id=t.evidence_by_id or {}
     t.evidence_by_id[e.id]={minute=e.minute,kind=e.kind}
     t.evidence=e.id
@@ -117,7 +126,7 @@ function N.meetings(state,c,cfg)
   for _,t in pairs(state.meetings) do
     if t.day==c.day then
       local function tm(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
-      out[#out+1]=((cfg.npc_labels or {})[t.npc] or t.npc)..' '..tm(t.start)..'–'..tm(t.finish)..' · '..(t.status=='done' and 'состоялась' or c.minute>t.finish and 'время истекло' or 'личный план')
+      out[#out+1]=((cfg.npc_labels or {})[t.npc] or t.npc)..' '..tm(t.start)..'–'..tm(t.finish)..' · '..N.activity_labels[t.activity or 'any']..' · '..(t.status=='done' and 'состоялась' or c.minute>t.finish and 'время истекло' or 'личный план')
     end
   end
   table.sort(out)

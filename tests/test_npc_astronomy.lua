@@ -58,3 +58,5 @@ local result=assert(A.finish(a,v,c,true)); assert(C.apply(s,result) and s.xp.ast
 assert(not C.apply(s,result)); A.setup(a,v,c,'other')
 assert(not A.finish(a,{actor='wrong',player='player',map='m'},c,true))
 print('PASS: live NPC directory, personal meeting evidence, astronomy pairing and dedupe')
+
+local typed=C.new('ravenclaw'); assert(C.apply(typed,{id='typed_i',kind='interaction',day=c.day,minute=c.minute,npc='poppy'})); assert(C.apply(typed,assert(N.plan(typed,c,'poppy','walk')))); assert(C.apply(typed,{id='typed_talk',kind='dialogue',day=c.day,minute=570,npc='poppy',reason='chat',score=1,amount=2})); assert(#N.completions(typed,later)==0); assert(C.apply(typed,{id='typed_walk',kind='social',activity='walk',day=c.day,minute=570,npc='poppy'})); assert(#N.completions(typed,later)==1)

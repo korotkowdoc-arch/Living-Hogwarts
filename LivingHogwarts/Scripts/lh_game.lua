@@ -667,6 +667,8 @@ function G.dialogue_asset(npc,entry)
       end
     end
     if not valid(target) then return nil end
+    local st=target:GetCharacterStateInfo()
+    if not valid(st) or st:IsAsleep()~=false then return nil end
     local asset=StaticFindObject(entry.path)
     local class=StaticFindObject('/Script/Phoenix.StoryGraph_Conversation')
     if not valid(asset) or not valid(class) or not asset:IsA(class) then return nil end

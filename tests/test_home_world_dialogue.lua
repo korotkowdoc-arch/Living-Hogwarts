@@ -27,3 +27,8 @@ W.before(w,v,c); W.before(w,v,c)
 assert(not W.after(w,v,c)); assert(not W.after(w,v,c))
 W.before(w,v,c); assert(W.after(w,v,c))
 print('PASS: confirmed native wait, event context pairing, native dialogue lifecycle')
+
+local sc=C.new('ravenclaw'); sc.relationships.poppy={trust=12}; local variants={{id='base',path='/Game/Base'},{id='friend',path='/Game/Friend',min_trust=10,priority=1},{id='graduate',path='/Game/Graduate',graduate=true,priority=2}}
+assert(D.select(variants,sc,c,'poppy').id=='friend')
+sc.academy.completed=true; assert(D.select(variants,sc,c,'poppy').id=='graduate')
+assert(not D.select({{id='a',path='/Game/A'},{id='b',path='/Game/B'}},sc,c,'poppy'))

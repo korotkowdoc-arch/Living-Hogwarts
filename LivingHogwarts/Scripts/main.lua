@@ -38,6 +38,7 @@ local Dialogue=require('lh_dialogue')
 local home=Home.new()
 local world=World.new()
 local dialogue=Dialogue.new()
+local meeting_activity='any'
 local StationLife=require('lh_station_life')
 local Furniture=require('lh_furniture')
 local Greetings=require('lh_greetings')
@@ -80,7 +81,7 @@ end
 local function reset_session(reason)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
-  guide_index=0; Game.reset_guide()
+  guide_index=0; meeting_activity='any'; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
   identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
@@ -119,7 +120,7 @@ local function commit(e)
   elseif e.kind=='social' and e.activity=='meal' then notify('Совместное время за столом: '..e.npc..' | доверие +1')
   elseif e.kind=='home_wait' then notify('Ожидание до утра завершено')
   elseif e.kind=='world_seen' then log('Witnessed native event completion: '..e.reason)
-  elseif e.kind=='meet_plan' then notify('Личный план встречи: '..e.npc..' | дневник Ctrl+F4')
+  elseif e.kind=='meet_plan' then notify('Личный план встречи: '..e.npc..' | '..NPC.activity_labels[e.activity or 'any']..' | дневник Ctrl+F4')
   elseif e.kind=='meet_done' then notify('Встреча состоялась: '..e.npc)
   elseif e.kind=='astronomy' then notify('Созвездие изучено: '..e.reason..' | +2 балла')
   elseif e.kind=='field_offer' then notify('Полевое поручение: '..e.reason..' | '..e.amount..' м'..(e.npc and ' | '..e.npc or ''))
@@ -274,10 +275,15 @@ if C.experimental_home_wait then
   end,false)
 end
 if C.npc_life then
+  key('F5',function()
+    if not identity or suspended or restart_pending then return end
+    meeting_activity=NPC.next_activity(meeting_activity)
+    notify('Тип личного плана: '..NPC.activity_labels[meeting_activity]..' | Ctrl+F10 — запланировать')
+  end)
   key('F10',function()
     local c=clock(); local current=Game.identity(); local r=life.recent
     if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house or not r or c.stamp-r.stamp<0 or c.stamp-r.stamp>5 then return end
-    local e=NPC.plan(s,c,r.npc); if e then commit(e) else notify('Нет доступного личного плана встречи на сегодня') end
+    local e=NPC.plan(s,c,r.npc,meeting_activity); if e then commit(e) else notify('Нет доступного личного плана встречи на сегодня') end
   end,true)
 end
 if C.daily_contracts then
@@ -373,7 +379,7 @@ if C.experimental_conversation_actions or C.experimental_dialogue_assets then
   key('F6',function()
     local c=clock(); local current=Game.identity(); local r=life.recent
     if not c or not identity or not current or suspended or identity.name~=current.name or identity.house~=current.house or not r or c.stamp<r.stamp or c.stamp-r.stamp>5 then return end
-    local entry=C.experimental_dialogue_assets and (C.dialogue_assets or {})[r.npc]
+    local entry=C.experimental_dialogue_assets and Dialogue.select((C.dialogue_assets or {})[r.npc],s,c,r.npc)
     if entry then
       local asset=Game.dialogue_asset(r.npc,entry)
       if asset and Dialogue.request(dialogue,c,r.npc,asset,os.time(),Game.start_dialogue_asset) then log('Native dialogue asset requested') else notify('Диалоговый ассет сейчас недоступен') end
@@ -405,7 +411,7 @@ key('F11',function()
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
   store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}
-  guide_index=0; Game.reset_guide()
+  guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
 end,true)
