@@ -3,7 +3,57 @@ return {
   notifications=true,
   diagnostics=true,
   interval_ms=2000,
-  -- No experimental hooks modify game state. Spell/meal hooks only log candidates.
-  observe_spell_start=false,
-  observe_meals=false
+  -- Passive observers do not modify native game state. Active experiments require explicit opt-in.
+  observe_spell_start=true,
+  observe_spell_effect=true,
+  observe_interactions=true,
+  practical_assignments=true,
+  observe_crafting=true,
+  observe_trade=true,
+  observe_inventory=true, -- actual count deltas; purchases/foraging, never changes inventory
+  daily_contracts=true,
+  academic_programme=true,
+  npc_life=true,
+  observe_world_events=true,
+  observe_stations=true, -- actual native station membership, optional compatibility with furniture mods
+  experimental_npc_greetings=false, -- F6: native greeting requests, opt-in
+  greeting_npcs={}, -- exact lower-case character IDs -> true
+  currency=nil, -- verified exact {item=...,holder=...,variation=...}; read-only
+  experimental_furniture=false, -- F3, separate test save
+  experimental_auto_furniture=false, -- discover own bed / native chair predicates; explicit overrides take precedence
+  furniture_actions={}, -- full Station name -> {kind='seat',action=146}; own bed: kind='bed',action=143
+  experimental_home_wait=false, -- F2 at own bed, native time wait only; separate test save
+  experimental_dialogue_assets=false, -- Ctrl+F6; explicit loaded Creator Kit conversation asset
+  dialogue_assets={}, -- NPC id -> single asset or ordered variants with min_trust, meeting_activity, graduate, priority
+  observe_astronomy=true,
+  native_guide=true,
+  gamepad_guide={enabled=false,keys={'Gamepad_LeftThumbstick','Gamepad_RightThumbstick'},hold=1.0}, -- opt-in; native actions are not suppressed -- native Phoenix popup, log/HUD fallback
+  npc_labels={}, -- optional verified NPC ID -> localized display name
+  experimental_meal_actions=false, -- opt-in native animation activation on a separate test save
+  food_station_types={[23]='large',[24]='large',[25]='large'}, -- historical SDK: Great Hall tables
+  food_stations={}, -- optional exact station full name -> small/large; no generic table assumption
+  food_items={}, -- verified item ID -> {holder=...,variation=...}, no guessed food
+  preferred_food=nil, -- exact configured item ID for F1
+  experimental_food_use=false,
+  observe_meals=true, -- count only complete player-owned animation with all three callbacks
+  shared_practice=true,
+  observe_beasts=true,
+  experimental_conversation_actions=false, -- opt-in native interaction, does not create dialogue assets
+  conversation_npcs={}, -- exact verified NPC IDs; empty denies all
+  experimental_companion_actions=false, -- opt-in native game state changes; separate test save only
+  field_trips=true,
+  experimental_field_navigation=false, -- explicit key only; never replace existing path
+  observe_flight=true,
+  dual_sense_telemetry=false, -- opt-in local file bridge; no output to controller from Lua
+  flight_telemetry_path=nil, -- default %TEMP%/LivingHogwarts.flight.tsv
+  observe_life=true, -- actual companion movement and asleep state, never forces AI or time
+  observe_dialogue_choices=true, -- experimental native analytics observer
+  -- Deliberate opt-in: one profile file per character/branch of saves.
+  -- Leave nil for session-only mode; F11 explicitly binds after loading.
+  profile_path=nil,
+  school={min_minutes=10,zones={},auto_regions=true,region_labels={},anchor_labels={},experimental_navigation=false}, -- exact rooms/anchors; no invented XYZ
+  npc_classes={}, -- exact author-verified class -> stable NPC id
+  spell_classes={}, -- exact author-verified class -> {spell=...,subject=...}
+  exploration=true,
+  diagnostic_classes={'Scheduler','PhoenixHUD','Biped_Player','UIManager','FastTravelLocation','CreatureManager','Station','ConversationComponent','CompanionManager'}
 }

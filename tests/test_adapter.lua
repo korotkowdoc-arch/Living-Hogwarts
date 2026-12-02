@@ -7,8 +7,9 @@ function FindFirstOf(name) if not loaded then return nil end; return ({Scheduler
 function ExecuteInGameThread(fn) fn() end
 function LoopAsync(ms,fn) assert(ms>=1000); task=fn end
 Key={F10=121}; function RegisterKeyBind(k,fn) keys[k]=fn end
-function StaticFindObject() error('disabled probes must not run') end
-function RegisterHook() error('disabled probes must not run') end
+function StaticFindObject(path) return obj{} end
+local restart
+function RegisterHook(path,fn) if path=='/Script/Engine.PlayerController:ClientRestart' then restart=fn end end
 local oldprint=print; print=function(s) logs[#logs+1]=s end
 dofile('LivingHogwarts/Scripts/main.lua')
 assert(task and keys[121]); assert(task()==false); assert(#notes==1); task(); assert(#notes==1)

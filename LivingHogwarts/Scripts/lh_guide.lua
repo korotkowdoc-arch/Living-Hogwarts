@@ -1,0 +1,123 @@
+-- Read-only pages rendered by the native Phoenix popup, not a separate overlay.
+local Core=require('lh_core')
+local School=require('lh_school')
+local Life=require('lh_life')
+local Field=require('lh_field')
+local G={}
+local Contracts=require('lh_contracts')
+local NPC=require('lh_npc')
+local Terms=require('lh_terms')
+local subjects={{'charms','Заклинания'},{'defence','Защита'},{'transfiguration','Трансфигурация'},{'potions','Зельеварение'},{'herbology','Травология'},{'beasts','Уход за существами'},{'astronomy','Астрономия'}}
+local careers={{'potions','Зельевар'},{'herbology','Травник'},{'beasts','Смотритель существ'},{'trade','Торговец'},{'forage','Сборщик'},{'explorer','Исследователь'},{'flight','Полёты'}}
+local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт',meeting='Запланированная встреча',relax='Совместный отдых'}
+local function count(t) local n=0 for _ in pairs(t or {}) do n=n+1 end return n end
+local function time(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
+local function label(cfg,id) return (cfg.npc_labels or {})[id] or id end
+local function page(title,lines) return {title=title,body=table.concat(lines,'\n')} end
+function G.pages(s,c,identity,cfg,npc_lines,wallet)
+  local pages={}
+  local l=Core.active(c,s); local next_l,offset=Core.next_lesson(c,s)
+  local today={c.date..'   '..time(c.minute),identity.name,'Баллы факультета: '..s.points[s.house],
+    l and ('Сейчас: '..l[4]) or ('Сейчас: '..Life.period(c)),
+    next_l and ('Следующее: '..next_l[4]..' '..time(next_l[1])..' (+ '..offset..' дн.)') or (s.academy.completed and 'Учебная программа окончена: свободный день' or 'Занятий нет')}
+  local meal=0
+  for _,p in ipairs({'breakfast','lunch','dinner','snack'}) do meal=meal+(s.meal_periods[c.day..':'..p] or 0) end
+  today[#today+1]='Завершённые анимации еды: '..meal
+  today[#today+1]='Подтверждённый расход еды сегодня: '..(s.food_daily[c.day] or 0)..' ед.'
+  today[#today+1]='Отдых: '..(s.routine[c.day..':rest'] and 'зафиксирован' or 'не зафиксирован')
+  if s.home_waits[c.day] then today[#today+1]='Ожидание до утра: '..s.home_waits[c.day]..' мин (не сон)' end
+  for _,kind in ipairs({{'library','Время у учебной станции'},{'dining','Время у обеденной станции'},{'lounge','Отдых на мебели'}}) do
+    if s.station_days[c.day..':'..kind[1]] then today[#today+1]=kind[2]..': отмечено' end
+  end
+  local t=Field.active(s,c)
+  today[#today+1]=t and ('Поручение: '..t.target) or 'Полевых поручений нет'
+  pages[#pages+1]=page('Школьный дневник',today)
+  local lesson={}
+  for _,sub in ipairs(subjects) do
+    local q=School.exam_status(s,sub[1])
+    local prefix=c.day..':'..sub[1]..':'
+    local current=''
+    for k,v in pairs(s.assignments) do
+      if k:sub(1,#prefix)==prefix then current=v=='done' and ' | зачтено' or ' | открыто' end
+    end
+    lesson[#lesson+1]=sub[2]..': XP '..q.xp..', уровень '..Core.level(s,sub[1])..current
+    if sub[1]~='astronomy' then lesson[#lesson+1]='  Квалификация '..q.tier..'/3, практикумы '..q.days..'/'..math.min(9,q.required_days) end
+  end
+  lesson[#lesson+1]='Изучено созвездий: '..count(s.constellations)
+  pages[#pages+1]=page('Учёба и мастерство',lesson)
+  if cfg.academic_programme then pages[#pages+1]=page('Учебная программа',Terms.lines(s,c)) end
+  if cfg.school and cfg.school.experimental_navigation then pages[#pages+1]=page('Дорога на занятие',{'F7 — маршрут к точному игровому ориентиру кабинета.','Маршрут создаётся только при однозначном совпадении и отсутствии другого пути.'}) end
+  local relations={}
+  for id,r in pairs(s.relationships) do
+    local last=r.memory[#r.memory]
+    relations[#relations+1]={id=id,r=r,day=last and last.day or 0}
+  end
+  table.sort(relations,function(a,b)
+    if a.day~=b.day then return a.day>b.day end
+    if a.r.trust~=b.r.trust then return a.r.trust>b.r.trust end
+    return a.id<b.id
+  end)
+  if #relations==0 then pages[#pages+1]=page('Знакомые и друзья',{'Пока нет подтверждённых взаимодействий.'}) end
+  for i=1,#relations,4 do
+    local lines={}
+    for j=i,math.min(i+3,#relations) do
+      local a=relations[j]; local r=a.r; local last=r.memory[#r.memory]
+      local rank=r.trust>=25 and 'близкий друг' or r.trust>=10 and 'друг' or r.trust>=2 and 'знакомый' or 'встречались'
+      lines[#lines+1]=label(cfg,a.id)..' — '..rank..' ('..r.trust..')'
+      lines[#lines+1]=last and ('  Последнее: '..(names[last.activity] or last.activity)) or '  Нет событий'
+    end
+    pages[#pages+1]=page('Знакомые и друзья',lines)
+  end
+  local work={}
+  for _,x in ipairs(careers) do work[#work+1]=x[2]..': ранг '..Core.career_rank(s,x[1])..' | XP '..(s.career[x[1]] or 0) end
+  work[#work+1]='Продажи: '..s.trade_count..' | Виды товаров: '..count(s.sold_items)
+  work[#work+1]='Виды покупок: '..count(s.purchases)..' | Сбора: '..count(s.foraged)
+  work[#work+1]='Посещённые ориентиры: '..count(s.landmarks)
+  work[#work+1]='Полёты: '..s.flight.metres..' м'
+  work[#work+1]='События мира, отмеченные рядом: '..count(s.world_events)
+  pages[#pages+1]=page('Профессии и исследования',work)
+  local ledger={'Подтверждённые продажи сегодня: '..(s.trade_daily_count[c.day] or 0),'Выручка сегодня: '..(s.trade_daily[c.day] or 0)}
+  local total=0; local vendors={}
+  for vendor,amount in pairs(s.trade) do total=total+amount; vendors[#vendors+1]={id=vendor,amount=amount} end
+  ledger[#ledger+1]='Выручка за всё время: '..total
+  table.sort(vendors,function(a,b) if a.amount~=b.amount then return a.amount>b.amount end return a.id<b.id end)
+  for i=1,math.min(5,#vendors) do ledger[#ledger+1]=vendors[i].id..': '..vendors[i].amount end
+  local currency=type(cfg.currency)=='table' and cfg.currency.item
+  if type(currency)=='string' then
+    currency=currency:lower()
+    ledger[#ledger+1]='Списания при покупках сегодня: '..((s.expense_daily[currency] or {})[c.day] or 0)
+    ledger[#ledger+1]='Списания при покупках всего: '..(s.expenses[currency] or 0)
+    ledger[#ledger+1]='Текущий остаток указанного предмета: '..(wallet~=nil and tostring(wallet) or 'недоступен')
+  end
+  ledger[#ledger+1]='Выручка из событий продажи; списания и остаток из указанного предмета. Не чистая прибыль.'
+  pages[#pages+1]=page('Торговый журнал',ledger)
+  local field={}
+  if t then
+    field[#field+1]='Цель: '..t.target
+    field[#field+1]='Начальная дистанция: '..t.distance..' м'
+    field[#field+1]=t.npc and ('Спутник: '..label(cfg,t.npc)) or 'Самостоятельное поручение'
+    field[#field+1]='Доберись пешком и побудь у ориентира.'
+  elseif s.field_daily[c.day] and not s.academy.completed then field[#field+1]='Сегодняшнее поручение выполнено.'
+  else field[#field+1]='Нет активного поручения. Ctrl+F5 — взять.' end
+  field[#field+1]='Посещено целей сегодня: '..(s.field_counts[c.day] or 0)
+  if s.academy.completed then field[#field+1]='Свободные экспедиции: новая цель после каждой завершённой, без повторного зачёта того же места за день.' end
+  field[#field+1]='Ctrl+F3 — отменить активное поручение.'
+  field[#field+1]='Все данные дневника относятся к Living Hogwarts.'
+  pages[#pages+1]=page('Полевые поручения',field)
+  pages[#pages+1]=page('Рабочие задания дня',Contracts.status(s,c))
+  if npc_lines then
+    pages[#pages+1]=page('Знакомые поблизости',npc_lines)
+    local plans=NPC.meetings(s,c,cfg); plans[#plans+1]='F5 — выбрать занятие; Ctrl+F10 после взаимодействия — личный план встречи (не обещание NPC).'
+    pages[#pages+1]=page('Встречи',plans)
+  end
+  return pages
+end
+function G.next(s,c,identity,cfg,index,npc_lines,wallet)
+  local pages=G.pages(s,c,identity,cfg,npc_lines,wallet)
+  local i=(index or 0)%#pages+1
+  local p=pages[i]
+  local hint='Закрой окно; Ctrl+F4 — следующая страница.'
+  if cfg.gamepad_guide and cfg.gamepad_guide.enabled then hint=hint..' Или удерживай настроенную комбинацию геймпада.' end
+  return {title=p.title..'  '..i..'/'..#pages,body=p.body..'\n\n'..hint},i
+end
+return G
