@@ -49,6 +49,69 @@ function G.snapshot(c,cfg)
   end
   return s
 end
+function G.text(v)
+  if type(v)=='string' then return v end
+  return safe(function() return v:ToString() end)
+end
+function G.same_player(obj)
+  local p=G.player()
+  return safe(function() return valid(p) and valid(obj) and p:GetFullName()==obj:GetFullName() end)==true
+end
+function G.identity()
+  if not G.player() then return nil end
+  return safe(function()
+    local ui=FindFirstOf('UIManager')
+    if not valid(ui) then return nil end
+    local raw=G.text(ui:GetPlayerHouse())
+    local name=G.text(ui:GetPlayerName())
+    local h=raw and raw:lower():gsub('[ _%-]','')
+    local localized={['Гриффиндор']='gryffindor',['Слизерин']='slytherin',['Когтевран']='ravenclaw',['Пуффендуй']='hufflepuff'}
+    h=localized[raw] or h
+    local ok=false for _,v in ipairs(Core.houses) do if v==h then ok=true end end
+    if not ok or not name or #name==0 or #name>200 then return nil end
+    return {name=name,house=h}
+  end)
+end
+function G.spell(obj)
+  return safe(function()
+    if not valid(obj) or obj:IsToolUsedByPlayer()~=true or not G.same_player(obj:GetCharacterActor()) then return nil end
+    return G.text(obj:GetSpellType())
+  end)
+end
+function G.npc_id(obj)
+  return safe(function()
+    if not valid(obj) or G.same_player(obj) or not obj:IsA(StaticFindObject('/Script/Phoenix.Biped_Character')) then return nil end
+    local id=G.text(obj:GetCharacterID())
+    if not id or not id:match('^[%w_:%-%.]+
+  local p=G.player()
+  if not valid(p) then return false end
+  local name=p:GetFullName()
+  for i=1,5 do
+    if not valid(obj) then return false end
+    if obj:GetFullName()==name then return true end
+    obj=safe(function() return obj:GetOwner() end)
+  end
+  return false
+end
+function G.diagnostic(c,cfg,log)
+  local s=G.snapshot(c,cfg)
+  if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))
+  else log('Controlled player / map unavailable') end
+  for _,class in ipairs(cfg.diagnostic_classes or {}) do
+    local list=safe(function() return FindAllOf(class) end) or {}
+    log('CLASS '..class..' count='..#list)
+    for i=1,math.min(#list,20) do
+      local o=list[i]
+      local n=safe(function() if valid(o) then return o:GetFullName() end end)
+      if n then log(n) end
+    end
+  end
+end
+return G
+) or #id>75 or id:lower()=='none' or id:lower()=='player0' then return nil end
+    return id:lower()
+  end)
+end
 function G.owner_is_player(obj)
   local p=G.player()
   if not valid(p) then return false end

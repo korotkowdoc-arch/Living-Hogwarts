@@ -28,7 +28,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={}}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0}
 end
 function M.active(c)
   for _,l in ipairs(M.lessons[c.weekday] or {}) do if c.minute>=l[1] and c.minute<l[2] then return l end end
@@ -85,6 +85,15 @@ function M.apply(s,e)
     if s.encounters[k] then return false,'already encountered' end
     s.encounters[k]=e.amount
     -- Presence alone is not consent, friendship or a completed social activity.
+  elseif e.kind=='interaction' then
+    if not validid(e.npc) then return false,'invalid npc' end
+    local k=e.day..':'..e.npc
+    if s.interactions[k] then return false,'already interacted' end
+    s.interactions[k]=true
+    local r=s.relationships[e.npc] or {trust=0,affection=0,memory={},last={}}
+    r.memory[#r.memory+1]={day=e.day,activity='interaction'}
+    if #r.memory>30 then table.remove(r.memory,1) end
+    s.relationships[e.npc]=r
   elseif e.kind=='practice' then
     if not validid(e.spell) or not subjects[e.subject] then return false,'invalid practice' end
     local k=e.day..':'..e.spell
@@ -109,6 +118,10 @@ function M.apply(s,e)
     local k=e.day..':'..e.spell
     if (s.spells[k] or 0)>=20 then return false,'daily practice cap' end
     add(s.spells,k,1); add(s.xp,e.subject,1)
+    local group=e.day..':'..e.subject
+    s.successful[group]=s.successful[group] or {}
+    s.successful[group][e.spell]=true
+    if e.spell=='avada_kedavra' or e.spell=='crucio' or e.spell=='imperio' then s.dark_casts=s.dark_casts+1 end
   elseif e.kind=='meal' then
     s.meals=s.meals+1
   elseif e.kind=='social' then

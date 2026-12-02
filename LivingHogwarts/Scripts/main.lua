@@ -5,6 +5,9 @@ local C=require('lh_config')
 local Store=require('lh_store')
 local Observe=require('lh_observe')
 local Game=require('lh_game')
+local Magic=require('lh_magic')
+local identity=nil
+local cast_debounce={}
 local store=Store.new(C.house)
 local observer=Observe.new()
 local s=store.state
@@ -30,11 +33,12 @@ end
 local function reset_session(reason)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
+  identity=nil; cast_debounce={}
   Observe.reset(observer); last_clock=nil; actor=nil
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
 local function commit(e)
-  if suspended then return false end
+  if suspended or not identity then return false end
   local ok,err=Store.commit(store,e); s=store.state
   if not ok then
     if store.locked then suspended=true; log('Progress suspended: '..tostring(err)) end
@@ -42,7 +46,11 @@ local function commit(e)
   end
   if e.kind=='presence' then notify('Посещение занятия зачтено: +2 балла факультету')
   elseif e.kind=='practice' then log('Verified player spell attempt: '..e.spell)
-  elseif e.kind=='encounter' then log('Observed encounter: '..e.npc) end
+  elseif e.kind=='encounter' then log('Observed encounter: '..e.npc)
+  elseif e.kind=='interaction' then log('NPC interaction: '..e.npc)
+  elseif e.kind=='spell' then log('Verified target effect: '..e.spell)
+  elseif e.kind=='assignment' then notify('Практическое задание: успешно воздействовать двумя разными чарами этой дисциплины до полуночи')
+  elseif e.kind=='assignment_done' then notify('Практическое задание выполнено: +3 балла факультету') end
   return true
 end
 local errors=0
@@ -57,10 +65,19 @@ local function tick()
     if last_clock and c.stamp<last_clock.stamp then reset_session('clock rewind') end
     local snap=Game.snapshot(c,C)
     if snap and actor and actor~=snap.actor then reset_session('pawn changed') end
+    if not snap and actor then reset_session('controlled pawn unavailable') end
     if snap then actor=snap.actor end
+    local current=snap and Game.identity()
+    if current and (not identity or current.name~=identity.name or current.house~=identity.house) then
+      if identity then reset_session('character identity changed') end
+      identity=current; store=Store.new(identity.house); s=store.state
+    elseif not current and identity then reset_session('identity unavailable') end
     last_clock=c
     local msg=Core.tick(s,c)
     if msg then notify(msg) end
+    if C.practical_assignments and identity then
+      local e=Magic.assignment(c,Core.active(c)); if e and not s.seen[e.id] then commit(e) end
+    end
     for _,e in ipairs(Observe.sample(observer,snap,C)) do commit(e) end
   end)
   if not ok then errors=errors+1; if errors<=3 then log('clock unavailable: '..tostring(err)) end else errors=0 end
@@ -78,24 +95,29 @@ local function status()
   local text=string.format('%s %02d:%02d',c.date,math.floor(c.minute/60),c.minute%60)
   if l then text=text..' | '..l[4] elseif n then text=text..string.format(' | %s %02d:%02d (+%d дн.)',n[4],math.floor(n[1]/60),n[1]%60,offset) end
   local explored=0 for _ in pairs(s.explored) do explored=explored+1 end
-  notify(text..' | Баллы: '..s.points[s.house]..' | Участки: '..explored)
+  notify(text..(identity and (' | Баллы: '..s.points[s.house]..' | Участки: '..explored) or ' | Профиль персонажа не определён'))
 end
-local function key(k,fn)
-  if Key and Key[k] then safe('key '..k,function() RegisterKeyBind(Key[k],function() in_thread(fn) end) end) end
+local function key(k,fn,modified)
+  if Key and Key[k] then safe('key '..k,function()
+    if modified then
+      if ModifierKey and ModifierKey.CONTROL then RegisterKeyBind(Key[k],{ModifierKey.CONTROL},function() in_thread(fn) end) end
+    else RegisterKeyBind(Key[k],function() in_thread(fn) end) end
+  end) end
 end
 key('F10',status)
 key('F9',function()
   local c=clock(); if c then Game.diagnostic(c,C,log) end
-end)
+end,true)
 key('F11',function()
   if not C.profile_path then log('No explicit profile configured'); return end
-  local c=clock(); if not c or not Game.player() then log('Load a character first'); return end
-  local loaded,err=Store.open(C.profile_path,C.house,c.stamp)
+  local c=clock(); local current=Game.identity()
+  if not c or not current then log('Load a character with a known identity first'); return end
+  local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; suspended=false; Observe.reset(observer)
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer)
   last_clock=c
   notify('Профиль Living Hogwarts подключён вручную')
-end)
+end,true)
 local registered={}
 local function hook(path,fn)
   if registered[path] then return end
@@ -104,21 +126,53 @@ local function hook(path,fn)
   local ok,err=pcall(RegisterHook,path,fn)
   if ok then registered[path]=true; log('observing '..path) else log('hook unavailable: '..tostring(err)) end
 end
-local function probes()
+local function lifecycle()
   hook('/Script/Engine.PlayerController:ClientRestart',function()
     reset_session('ClientRestart')
   end)
+  hook('/Script/Phoenix.Biped_Player:OnSaveGameLoaded',function(ctx)
+    safe('load lifecycle',function() if Game.same_player(ctx:get()) then reset_session('OnSaveGameLoaded') end end)
+  end)
+end
+local function spell_event(kind,obj)
+  if suspended or not identity then return end
+  local raw=Game.spell(obj); if not raw then return end
+  local m=Magic.resolve(raw)
+  if not m then
+    local k='unknown:'..raw
+    if not cast_debounce[k] then cast_debounce[k]=os.time(); log('Unclassified player spell: '..raw) end
+    return
+  end
+  local c=clock(); if not c then return end
+  local k=c.day..':'..m.spell
+  local now=os.time(); local key=kind..':'..m.spell
+  if cast_debounce[key] and now-cast_debounce[key]<2 then return end
+  cast_debounce[key]=now
+  local count=kind=='spell' and s.spells or s.practice
+  local n=(count[k] or 0)+1
+  if commit{id=kind..':'..k..':'..n,kind=kind,day=c.day,minute=c.minute,spell=m.spell,subject=m.subject} and kind=='spell' then
+    local done=Magic.completion(s,c,m.subject); if done then commit(done) end
+  end
+end
+local function probes()
   if C.observe_spell_start then
     hook('/Script/Phoenix.SpellTool:Start',function(ctx)
-      safe('spell candidate',function()
-        local obj=ctx:get()
-        local class=obj:GetClass():GetFullName()
-        local m=C.spell_classes[class]
-        if not m or not Game.owner_is_player(obj) then log('Unverified spell candidate: '..class); return end
-        local c=clock(); if not c then return end
-        local k=c.day..':'..m.spell
-        local n=(s.practice[k] or 0)+1
-        commit{id='practice:'..k..':'..n,kind='practice',day=c.day,minute=c.minute,spell=m.spell,subject=m.subject}
+      safe('spell start',function() spell_event('practice',ctx:get()) end)
+    end)
+  end
+  if C.observe_spell_effect then
+    hook('/Script/Phoenix.SpellTool:OnAffectTarget',function(ctx,target,component,affected)
+      safe('spell effect',function()
+        if affected:get()==true and valid(target:get()) then spell_event('spell',ctx:get()) end
+      end)
+    end)
+  end
+  if C.observe_interactions then
+    hook('/Script/Phoenix.Biped_Player:InteractingWithActor',function(ctx,target)
+      safe('npc interaction',function()
+        if not Game.same_player(ctx:get()) then return end
+        local id=Game.npc_id(target:get()); local c=clock()
+        if id and c then commit{id='interaction:'..c.day..':'..id,kind='interaction',day=c.day,minute=c.minute,npc=id} end
       end)
     end)
   end
@@ -135,8 +189,8 @@ local ticks=0
 LoopAsync(math.max(1000,C.interval_ms),function()
   in_thread(function()
     tick(); ticks=ticks+1
-    if ticks%15==1 and C.diagnostics then safe('probes',probes) end
+    if ticks%15==1 then safe('lifecycle',lifecycle); safe('probes',probes) end
   end)
   return false
 end)
-log('0.2.0 loaded; F9 diagnostics, F10 status, F11 explicit profile. Original game saves unchanged.')
+log('0.2.0 loaded; Ctrl+F9 diagnostics, F10 status, Ctrl+F11 explicit profile. Original game saves unchanged.')

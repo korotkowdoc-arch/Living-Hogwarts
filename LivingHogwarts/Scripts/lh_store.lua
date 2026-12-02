@@ -10,10 +10,12 @@ local function stamp(e) return e.day*1440+(e.minute or 0) end
 function S.new(house)
   return {state=Core.new(house),house=house,last=-1,locked=false,count=0}
 end
-function S.open(path,house,current)
+function S.open(path,house,current,identity)
   if type(path)~='string' or not (path:match('^%a:[/\\]') or path:sub(1,1)=='/') then return nil,'absolute profile path required' end
   local s=S.new(house)
-  local header='LH2\t'..house
+  if identity~=nil and (type(identity)~='string' or #identity>512 or #identity==0) then return nil,'invalid identity' end
+  local hex=(identity or ''):gsub('.',function(c) return string.format('%02x',string.byte(c)) end)
+  local header='LH3\t'..house..'\t'..hex
   local f=io.open(path,'rb')
   if not f then
     -- Never truncate an inaccessible existing file. Append mode preserves it.

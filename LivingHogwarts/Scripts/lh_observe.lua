@@ -18,7 +18,7 @@ function O.new() return {previous=nil,lesson=nil,presence=0,near={},lastcell=nil
 function O.reset(o) o.previous=nil; o.lesson=nil; o.presence=0; o.near={}; o.lastcell=nil; o.celltime=0 end
 function O.sample(o,s,cfg)
   local out={}
-  if not s or not s.clock or not O.position(s.pos) or type(s.map)~='string' or s.map=='' or type(s.actor)~='string' or not finite(s.wall) then O.reset(o); return out end
+  if not s or not s.clock or not O.position(s.pos) or type(s.map)~='string' or s.map=='' or type(s.actor)~='string' or type(s.wall)~='number' or s.wall~=s.wall or math.abs(s.wall)>10000000000 then O.reset(o); return out end
   local prev=o.previous
   o.previous=s
   local dt=prev and s.clock.stamp-prev.clock.stamp or 0
