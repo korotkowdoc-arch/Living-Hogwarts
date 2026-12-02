@@ -16,7 +16,7 @@ function C.offers(s,c,cfg)
   local enabled={potions=cfg.observe_crafting,herbology=cfg.observe_crafting,beasts=cfg.observe_beasts,trade=cfg.observe_trade,forage=cfg.observe_inventory,explorer=cfg.field_trips,flight=cfg.observe_flight}
   local out={}
   for _,job in ipairs(C.order) do
-    if enabled[job] and (not C.specs[job].graduate or s.academy.completed) and (job~='explorer' or not s.field_daily[c.day]) and not s.contracts[key(c.day,job)] then
+    if enabled[job] and (not C.specs[job].graduate or s.academy.completed) and (job~='explorer' or s.academy.completed or not s.field_daily[c.day]) and not s.contracts[key(c.day,job)] then
       out[#out+1]={id='contract_offer:'..key(c.day,job),kind='contract_offer',day=c.day,minute=c.minute,subject=job,amount=C.specs[job].need}
     end
   end
@@ -27,7 +27,7 @@ function C.apply(s,e)
   if not spec then return false,'invalid commission' end
   local k=key(e.day,e.subject); local t=s.contracts[k]
   if e.kind=='contract_offer' then
-    if t or e.amount~=spec.need or (spec.graduate and not s.academy.completed) or (e.subject=='explorer' and s.field_daily[e.day]) then return false,'commission already accepted or invalid objective' end
+    if t or e.amount~=spec.need or (spec.graduate and not s.academy.completed) then return false,'commission already accepted or invalid objective' end
     s.contracts[k]={job=e.subject,need=spec.need,progress={},status='active'}
     return true
   elseif e.kind=='contract_done' then

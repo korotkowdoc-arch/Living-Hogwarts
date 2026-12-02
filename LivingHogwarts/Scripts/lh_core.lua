@@ -31,7 +31,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3},relax={2,1}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},academy=Terms.new()}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},field_counts={},field_visits={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},academy=Terms.new()}
 end
 function M.active(c,s)
   if s and s.academy and s.academy.completed then return nil end
@@ -267,16 +267,18 @@ function M.apply(s,e)
   elseif e.kind=='field_offer' then
     if not validid(e.reason) or not validid(e.spell) or not bounded(e.amount,40,1000) or not bounded(e.minute,0,1439) then return false,'invalid field target' end
     if (e.activity=='companion' and not validid(e.npc)) or (e.activity=='solo' and e.npc~=nil) or (e.activity~='companion' and e.activity~='solo') then return false,'invalid field companion' end
-    if s.field_daily[e.day] or (s.field_trip and s.field_trip.day==e.day and s.field_trip.status=='active') then return false,'already assigned' end
-    s.field_trip={status='active',day=e.day,target=e.reason,map=e.spell,activity=e.activity,npc=e.npc,started=e.id,distance=e.amount}
+    if (s.field_daily[e.day] and not s.academy.completed) or s.field_visits[e.day..':'..e.spell..':'..e.reason] or (s.field_trip and s.field_trip.day==e.day and s.field_trip.status=='active') then return false,'already assigned or visited today' end
+    s.field_trip={status='active',day=e.day,target=e.reason,map=e.spell,activity=e.activity,npc=e.npc,started=e.id,distance=e.amount,ordinal=(s.field_counts[e.day] or 0)+1}
   elseif e.kind=='field_cancel' then
     if not field_match(s.field_trip,e) then return false,'no matching field trip' end
     s.field_trip.status='cancelled'
   elseif e.kind=='field_done' then
-    if not field_match(s.field_trip,e) or s.field_daily[e.day] or not bounded(e.amount,30,100000) or not bounded(e.score,15,100000) then return false,'invalid field completion' end
+    if not field_match(s.field_trip,e) or (s.field_daily[e.day] and not s.academy.completed) or s.field_visits[e.day..':'..e.spell..':'..e.reason] or not bounded(e.amount,30,100000) or not bounded(e.score,15,100000) then return false,'invalid field completion' end
     s.field_trip.status='done'; s.field_daily[e.day]=true
+    add(s.field_counts,e.day,1); s.field_visits[e.day..':'..e.spell..':'..e.reason]=true
     s.landmarks[e.spell..':'..e.reason]=e.day
-    add(s.career,'explorer',3); add(s.points,s.house,2)
+    add(s.career,'explorer',3)
+    if s.field_counts[e.day]==1 then add(s.points,s.house,2) end
     if e.activity=='companion' then social(s,e.npc,'adventure',e.day) end
   elseif e.kind=='flight' then
     if e.reason~='broom' or not bounded(e.amount,100,20000) or not bounded(e.score,15,306) then return false,'invalid flight practice' end

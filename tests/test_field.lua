@@ -23,3 +23,17 @@ F.reset(f); for i=0,15 do assert(not F.sample(f,t,snap(i,math.min(5000,i*500),'o
 assert(C.apply(state2,F.cancel(t,s.clock,4))); assert(not F.active(state2,s.clock))
 assert(C.apply(state2,assert(F.offer(state2,s.clock,s,{t1},5))))
 print('PASS: real available landmark selection, continuous walking, companion continuity, cancellation, daily completion')
+
+-- Graduates can continue with new real destinations, but not farm the same landmark.
+state.academy.completed=true
+local t3={id='far',map='m',pos={x=10000,y=0,z=0},available=true}
+local start=snap(16,5000,'poppy')
+local next_e,_,next_target=F.offer(state,start.clock,start,{t1,t3},6)
+assert(next_e and next_target.id=='far' and C.apply(state,next_e))
+local trip=F.active(state,start.clock); assert(trip.ordinal==2)
+F.reset(f); local second
+for i=16,32 do local v=F.sample(f,trip,snap(i,math.min(10000,5000+(i-16)*500),'poppy'),t3,true); if v then second=v; break end end
+assert(second and second.id~=out.id and C.apply(state,second))
+assert(state.field_counts[100]==2 and state.career.explorer==6 and state.points.ravenclaw==2)
+assert(not F.offer(state,start.clock,start,{t1,t3},7))
+assert(not C.apply(state, {id='revisit',kind='field_offer',day=100,minute=520,reason='near',spell=F.map_id('m'),activity='solo',amount=50}))

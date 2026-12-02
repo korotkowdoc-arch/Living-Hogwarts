@@ -25,12 +25,12 @@ end
 function F.offer(state,c,s,landmarks,seq)
   if not safe_foot(s) then return nil,'Поручение доступно только пешком вне боя' end
   if F.active(state,c) then return nil,'Уже есть активное поручение' end
-  if state.field_daily[c.day] then return nil,'Полевое поручение сегодня уже выполнено' end
+  if state.field_daily[c.day] and not state.academy.completed then return nil,'Полевое поручение сегодня уже выполнено' end
   local map=F.map_id(s.map)
   local best,bestd,bestscore
   for _,l in ipairs(landmarks or {}) do
     local d=dist(s.pos,l.pos)
-    if id(l.id) and l.map==s.map and l.available==true and d>=4000 and d<=100000 then
+    if id(l.id) and l.map==s.map and l.available==true and d>=4000 and d<=100000 and not state.field_visits[c.day..':'..map..':'..l.id] then
       local known=state.landmarks[map..':'..l.id]~=nil
       local score=d+(known and 1000000 or 0)
       if not best or score<bestscore or (score==bestscore and l.id<best.id) then best=l; bestd=d; bestscore=score end
@@ -66,7 +66,8 @@ function F.sample(f,t,s,target,live)
     f.arrival=f.arrival+wall
   else f.arrival=0 end
   if f.arrival>=6 then
-    return {id='field_done:'..t.day,kind='field_done',day=t.day,minute=s.clock.minute,reason=t.target,spell=t.map,activity=t.activity,npc=t.npc,amount=math.min(100000,math.floor(f.metres)),score=math.min(100000,math.floor(f.seconds))}
+    local suffix=(t.ordinal or 1)>1 and (':'..t.ordinal) or ''
+    return {id='field_done:'..t.day..suffix,kind='field_done',day=t.day,minute=s.clock.minute,reason=t.target,spell=t.map,activity=t.activity,npc=t.npc,amount=math.min(100000,math.floor(f.metres)),score=math.min(100000,math.floor(f.seconds))}
   end
 end
 return F
