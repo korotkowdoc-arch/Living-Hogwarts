@@ -5,15 +5,25 @@ local helpers
 pcall(function() helpers=require('UEHelpers') end)
 local function valid(o) return o~=nil and o:IsValid() end
 local function safe(f) local ok,v=pcall(f); if ok then return v end end
-function G.player()
+function G.controlled()
   return safe(function()
     if not helpers then return nil end
     local pc=helpers:GetPlayerController()
     if not valid(pc) or not valid(pc.Pawn) then return nil end
-    local p=pc.Pawn
-    if not p:IsA(StaticFindObject('/Script/Phoenix.Biped_Player')) then return nil end
-    return p
+    local pawn=pc.Pawn
+    local playerclass=StaticFindObject('/Script/Phoenix.Biped_Player')
+    if not valid(playerclass) then return nil end
+    if pawn:IsA(playerclass) then return {player=pawn,pawn=pawn,travel='foot'} end
+    local broomclass=StaticFindObject('/Script/Phoenix.FlyingBroom')
+    if not valid(broomclass) or not pawn:IsA(broomclass) then return nil end
+    local rider=pawn.MountedCharacter
+    if not valid(rider) or not rider:IsA(playerclass) then return nil end
+    return {player=rider,pawn=pawn,travel='broom'}
   end)
+end
+function G.player()
+  local controlled=G.controlled()
+  return controlled and controlled.player or nil
 end
 function G.clock()
   local p=G.player()
@@ -30,12 +40,21 @@ local function pos(p)
   return {x=v.X,y=v.Y,z=v.Z}
 end
 function G.snapshot(c,cfg)
-  local p=G.player()
-  if not valid(p) then return nil end
+  local controlled=G.controlled()
+  if not controlled then return nil end
+  local p=controlled.player
   local actor=p:GetFullName()
   local map=actor:match(' (%S+)%.PersistentLevel%.')
-  if not map then return nil end
-  local s={clock=c,actor=actor,map=map,pos=pos(p),wall=os.time(),npcs={}}
+  if not map or controlled.pawn:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+  local s={clock=c,actor=actor,map=map,pos=pos(controlled.pawn),wall=os.time(),npcs={},travel=controlled.travel}
+  if controlled.travel=='broom' then
+    s.onfoot=false; s.asleep=false
+    s.flight=safe(function()
+      local broom=controlled.pawn
+      return {actor=broom:GetFullName(),boost=broom:IsInBoost(),hover=broom:IsInHoverMode(),force_landing=broom:IsForceLanding(),meter=broom:GetBoostMeterAmount(),max_meter=broom:GetMaxBoostMeter()}
+    end)
+    return s
+  end
   for class,id in pairs(cfg.npc_classes or {}) do
     local a=safe(function() return FindAllOf(class) end)
     -- An ambiguous class is not a named character.
@@ -56,7 +75,7 @@ function G.snapshot(c,cfg)
     -- CharacterMovement mode 1/2 is UE Walking/NavWalking, not swimming/flying.
     s.onfoot=safe(function()
       local mode=p.CharacterMovement.MovementMode
-      return mode==1 or mode==2
+      return p:GetIsOnAMountOrInTransition()==false and (mode==1 or mode==2)
     end)
     s.companion=safe(function()
       local mgr=FindFirstOf('CompanionManager')
@@ -87,6 +106,9 @@ function G.identity()
     local h=raw and raw:lower():gsub('[ _%-]','')
     local localized={['Гриффиндор']='gryffindor',['Слизерин']='slytherin',['Когтевран']='ravenclaw',['Пуффендуй']='hufflepuff'}
     h=localized[raw] or h
+    local enum=safe(function() return ui:GetPlayerHouseEnum() end)
+    local by_enum=({[0]='gryffindor',[1]='hufflepuff',[2]='ravenclaw',[3]='slytherin'})[enum]
+    if by_enum then h=by_enum end
     local ok=false for _,v in ipairs(Core.houses) do if v==h then ok=true end end
     if not ok or not name or #name==0 or #name>200 then return nil end
     return {name=name,house=h}

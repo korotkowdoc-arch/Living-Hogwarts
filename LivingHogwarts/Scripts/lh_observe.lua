@@ -32,6 +32,9 @@ function O.sample(o,s,cfg)
     for k,v in pairs(extra or {}) do e[k]=v end
     out[#out+1]=e
   end
+  if s.travel=='broom' or prev.travel=='broom' then
+    O.reset(o); o.previous=s; return out
+  end
   if cfg.exploration then
     local k=cell(s.pos,s.map)
     if o.lastcell~=k then o.lastcell=k; o.celltime=0

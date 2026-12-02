@@ -18,6 +18,10 @@ local Meals=require('lh_meals')
 local Shared=require('lh_shared')
 local meals=Meals.new()
 local shared=Shared.new()
+local Flight=require('lh_flight')
+local flight=Flight.new()
+local last_snapshot=nil
+local restart_pending=false
 local work=Activities.new()
 local identity=nil
 local cast_debounce={}
@@ -47,11 +51,11 @@ local function reset_session(reason)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
   identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared)
-  Observe.reset(observer); last_clock=nil; actor=nil
+  Observe.reset(observer); Flight.reset(flight); last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
 local function commit(e)
-  if suspended or not identity then return false end
+  if suspended or not identity or restart_pending then return false end
   local ok,err=Store.commit(store,e); s=store.state
   if not ok then
     if store.locked then suspended=true; log('Progress suspended: '..tostring(err)) end
@@ -73,6 +77,7 @@ local function commit(e)
   elseif e.kind=='qualification' then notify('Получена квалификация Living Hogwarts: '..e.subject..' '..e.amount..'/3')
   elseif e.kind=='routine' then log('Observed rest interval')
   elseif e.kind=='dialogue' then log('Observed NPC choice: '..e.npc..' '..e.reason..' '..e.score)
+  elseif e.kind=='flight' then log('Verified broom flight: '..e.amount..' m')
   elseif e.kind=='meal_observed' then log('Completed player food animation: '..e.activity)
   elseif e.kind=='social' and e.activity=='study' then notify('Практика в компании: '..e.npc..' | доверие +2 (Living Hogwarts)')
   elseif e.kind=='social' and e.activity=='walk' then notify('Совместная прогулка: '..e.npc..' | доверие +2 (Living Hogwarts)') end
@@ -84,26 +89,38 @@ local function tick()
   local ok,err=pcall(function()
     local c=clock()
     if not c then
-      if last_clock then reset_session('player unavailable') end
+      if last_clock or restart_pending then reset_session('player unavailable') end
       return
     end
     if last_clock and c.stamp<last_clock.stamp then reset_session('clock rewind') end
     local snap=Game.snapshot(c,C)
+    local current=snap and Game.identity()
+    if restart_pending then
+      -- ClientRestart can be mounting/dismounting. Only keep a profile if the same
+      -- live rider, identity, map and a short physical transition are established.
+      if not (identity and current and identity.name==current.name and identity.house==current.house and Flight.same_rider_transition(last_snapshot,snap)) then
+        reset_session('ClientRestart without verified broom transition')
+      else
+        restart_pending=false; Observe.reset(observer); Life.reset(life); Shared.reset(shared); Flight.reset(flight)
+        log('Verified same-rider broom transition')
+      end
+    end
     if snap and actor and actor~=snap.actor then reset_session('pawn changed') end
     if not snap and actor then reset_session('controlled pawn unavailable') end
-    if snap then actor=snap.actor end
-    local current=snap and Game.identity()
     if current and (not identity or current.name~=identity.name or current.house~=identity.house) then
       if identity then reset_session('character identity changed') end
       identity=current; store=Store.new(identity.house); s=store.state
     elseif not current and identity then reset_session('identity unavailable') end
-    last_clock=c
+    last_clock=c; last_snapshot=snap; actor=snap and snap.actor or nil
     local msg=Core.tick(s,c)
     if msg then notify(msg) end
     if C.practical_assignments and identity then
       local e=Magic.assignment(c,Core.active(c)); if e and not s.seen[e.id] then commit(e) end
     end
     for _,e in ipairs(Observe.sample(observer,snap,C)) do commit(e) end
+    if C.observe_flight and identity and not suspended then
+      local e=Flight.sample(flight,snap,store.count+1); if e then commit(e) end
+    else Flight.reset(flight) end
     if C.observe_life and identity and not suspended then
       for _,e in ipairs(Life.sample(life,snap)) do commit(e) end
       if C.shared_practice then Shared.sample(shared,snap) else Shared.reset(shared) end
@@ -131,6 +148,7 @@ local function status()
     local n=0; for _,p in ipairs({'breakfast','lunch','dinner','snack'}) do n=n+(s.meal_periods[c.day..':'..p] or 0) end
     text=text..' | Приёмы пищи сегодня: '..n
   end
+  if identity and C.observe_flight then text=text..' | Полёты: '..s.flight.metres..' м' end
   local explored=0 for _ in pairs(s.explored) do explored=explored+1 end
   notify(text..(identity and (' | Баллы: '..s.points[s.house]..' | Участки: '..explored) or ' | Профиль персонажа не определён'))
 end
@@ -175,7 +193,7 @@ key('F11',function()
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
   store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); cast_debounce={}
-  last_clock=c
+  last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight)
   notify('Профиль Living Hogwarts подключён вручную')
 end,true)
 local registered={}
@@ -189,7 +207,7 @@ local function hook(path,fn,post)
 end
 local function lifecycle()
   hook('/Script/Engine.PlayerController:ClientRestart',function()
-    reset_session('ClientRestart')
+    restart_pending=true
   end)
   hook('/Script/Phoenix.Biped_Player:OnSaveGameLoaded',function(ctx)
     safe('load lifecycle',function() if Game.same_player(ctx:get()) then reset_session('OnSaveGameLoaded') end end)

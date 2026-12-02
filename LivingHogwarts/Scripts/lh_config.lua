@@ -16,6 +16,7 @@ return {
   experimental_conversation_actions=false, -- opt-in native interaction, does not create dialogue assets
   conversation_npcs={}, -- exact verified NPC IDs; empty denies all
   experimental_companion_actions=false, -- opt-in native game state changes; separate test save only
+  observe_flight=true,
   observe_life=true, -- actual companion movement and asleep state, never forces AI or time
   observe_dialogue_choices=true, -- experimental native analytics observer
   -- Deliberate opt-in: one profile file per character/branch of saves.
