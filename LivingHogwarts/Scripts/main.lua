@@ -7,6 +7,8 @@ local Observe=require('lh_observe')
 local Game=require('lh_game')
 local Magic=require('lh_magic')
 local Activities=require('lh_activities')
+local Life=require('lh_life')
+local life=Life.new()
 local work=Activities.new()
 local identity=nil
 local cast_debounce={}
@@ -35,7 +37,7 @@ end
 local function reset_session(reason)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
-  identity=nil; cast_debounce={}; Activities.reset(work)
+  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life)
   Observe.reset(observer); last_clock=nil; actor=nil
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -56,7 +58,10 @@ local function commit(e)
     else notify('Практическое задание: успешно воздействовать двумя разными чарами этой дисциплины до полуночи') end
   elseif e.kind=='assignment_done' then notify('Практическое задание выполнено: +3 балла факультету')
   elseif e.kind=='craft' then log('Verified craft: '..e.subject..' '..e.reason..' x'..e.amount)
-  elseif e.kind=='trade' then log('Verified vendor proceeds: '..e.reason..' +'..e.amount..' knuts') end
+  elseif e.kind=='trade' then log('Verified vendor proceeds: '..e.reason..' +'..e.amount..' knuts')
+  elseif e.kind=='routine' then log('Observed rest interval')
+  elseif e.kind=='dialogue' then log('Observed NPC choice: '..e.npc..' '..e.reason..' '..e.score)
+  elseif e.kind=='social' and e.activity=='walk' then notify('Совместная прогулка: '..e.npc..' | доверие +2 (Living Hogwarts)') end
   return true
 end
 local errors=0
@@ -85,6 +90,9 @@ local function tick()
       local e=Magic.assignment(c,Core.active(c)); if e and not s.seen[e.id] then commit(e) end
     end
     for _,e in ipairs(Observe.sample(observer,snap,C)) do commit(e) end
+    if C.observe_life and identity and not suspended then
+      for _,e in ipairs(Life.sample(life,snap)) do commit(e) end
+    else Life.reset(life) end
   end)
   if not ok then errors=errors+1; if errors<=3 then log('clock unavailable: '..tostring(err)) end else errors=0 end
 end
@@ -100,6 +108,7 @@ local function status()
   local n,offset=Core.next_lesson(c)
   local text=string.format('%s %02d:%02d',c.date,math.floor(c.minute/60),c.minute%60)
   if l then text=text..' | '..l[4] elseif n then text=text..string.format(' | %s %02d:%02d (+%d дн.)',n[4],math.floor(n[1]/60),n[1]%60,offset) end
+  if C.observe_life and not l then text=text..' | '..Life.period(c) end
   local explored=0 for _ in pairs(s.explored) do explored=explored+1 end
   notify(text..(identity and (' | Баллы: '..s.points[s.house]..' | Участки: '..explored) or ' | Профиль персонажа не определён'))
 end
@@ -124,7 +133,7 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); cast_debounce={}
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); cast_debounce={}
   last_clock=c
   notify('Профиль Living Hogwarts подключён вручную')
 end,true)
@@ -216,7 +225,20 @@ local function probes()
       safe('npc interaction',function()
         if not Game.same_player(ctx:get()) then return end
         local id=Game.npc_id(target:get()); local c=clock()
-        if id and c then commit{id='interaction:'..c.day..':'..id,kind='interaction',day=c.day,minute=c.minute,npc=id} end
+        if id and c and identity and not suspended then
+          Life.interaction(life,id,c)
+          commit{id='interaction:'..c.day..':'..id,kind='interaction',day=c.day,minute=c.minute,npc=id}
+        end
+      end)
+    end)
+  end
+  if C.observe_dialogue_choices then
+    hook('/Script/Phoenix.AnalyticsManager:HandleNPCAction',function(ctx,npc,action,detail,conversation,dialogue,choice,total)
+      safe('npc dialogue choice',function()
+        if not identity or suspended then return end
+        local c=clock()
+        local e=Life.choice(life,c,Game.item_id(npc:get()),Game.item_id(conversation:get()),choice:get(),total:get())
+        if e then commit(e) end
       end)
     end)
   end

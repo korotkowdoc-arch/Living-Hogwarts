@@ -28,7 +28,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={}}
 end
 function M.active(c)
   for _,l in ipairs(M.lessons[c.weekday] or {}) do if c.minute>=l[1] and c.minute<l[2] then return l end end
@@ -136,6 +136,20 @@ function M.apply(s,e)
     s.successful[group]=s.successful[group] or {}
     s.successful[group][e.spell]=true
     if e.spell=='avada_kedavra' or e.spell=='crucio' or e.spell=='imperio' then s.dark_casts=s.dark_casts+1 end
+  elseif e.kind=='routine' then
+    if e.reason~='rest' or not bounded(e.amount,10,60) then return false,'invalid routine' end
+    local k=e.day..':'..e.reason
+    if s.routine[k] then return false,'daily routine already recorded' end
+    s.routine[k]=e.amount
+  elseif e.kind=='dialogue' then
+    if not validid(e.npc) or not validid(e.reason) or not bounded(e.amount,1,100) or not bounded(e.score,0,e.amount) then return false,'invalid dialogue choice' end
+    local k=e.day..':'..e.npc..':'..e.reason..':'..e.score
+    if s.dialogue[k] then return false,'duplicate choice' end
+    s.dialogue[k]=e.amount
+    local r=s.relationships[e.npc] or {trust=0,affection=0,memory={},last={}}
+    r.memory[#r.memory+1]={day=e.day,activity='dialogue',conversation=e.reason,choice=e.score}
+    if #r.memory>30 then table.remove(r.memory,1) end
+    s.relationships[e.npc]=r
   elseif e.kind=='meal' then
     s.meals=s.meals+1
   elseif e.kind=='social' then

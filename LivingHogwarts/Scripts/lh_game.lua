@@ -47,6 +47,26 @@ function G.snapshot(c,cfg)
       if np then s.npcs[id]=np end
     end
   end
+  if cfg.observe_life then
+    s.combat=safe(function() return p:InCombatMode() end)
+    s.asleep=safe(function()
+      local state=p:GetCharacterStateInfo()
+      if valid(state) then return state:IsAsleep() end
+    end)
+    -- CharacterMovement mode 1/2 is UE Walking/NavWalking, not swimming/flying.
+    s.onfoot=safe(function()
+      local mode=p.CharacterMovement.MovementMode
+      return mode==1 or mode==2
+    end)
+    s.companion=safe(function()
+      local mgr=FindFirstOf('CompanionManager')
+      if not valid(mgr) or mgr:HasPrimaryFollowingCompanion()~=true then return nil end
+      local npc=mgr:GetPrimaryCompanionPawn()
+      local id=G.npc_id(npc)
+      if not id or npc:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map or npc:IsDead()~=false then return nil end
+      return {id=id,pos=pos(npc)}
+    end)
+  end
   return s
 end
 function G.text(v)

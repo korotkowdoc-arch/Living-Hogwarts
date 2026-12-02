@@ -11,6 +11,8 @@ return {
   observe_crafting=true,
   observe_trade=true,
   observe_meals=false,
+  observe_life=true, -- actual companion movement and asleep state, never forces AI or time
+  observe_dialogue_choices=true, -- experimental native analytics observer
   -- Deliberate opt-in: one profile file per character/branch of saves.
   -- Leave nil for session-only mode; F11 explicitly binds after loading.
   profile_path=nil,
