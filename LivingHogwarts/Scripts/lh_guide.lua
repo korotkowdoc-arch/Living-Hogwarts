@@ -75,6 +75,14 @@ function G.pages(s,c,identity,cfg,npc_lines)
   work[#work+1]='Полёты: '..s.flight.metres..' м'
   work[#work+1]='События мира, отмеченные рядом: '..count(s.world_events)
   pages[#pages+1]=page('Профессии и исследования',work)
+  local ledger={'Подтверждённые продажи сегодня: '..(s.trade_daily_count[c.day] or 0),'Выручка сегодня: '..(s.trade_daily[c.day] or 0)}
+  local total=0; local vendors={}
+  for vendor,amount in pairs(s.trade) do total=total+amount; vendors[#vendors+1]={id=vendor,amount=amount} end
+  ledger[#ledger+1]='Выручка за всё время: '..total
+  table.sort(vendors,function(a,b) if a.amount~=b.amount then return a.amount>b.amount end return a.id<b.id end)
+  for i=1,math.min(5,#vendors) do ledger[#ledger+1]=vendors[i].id..': '..vendors[i].amount end
+  ledger[#ledger+1]='Суммы по игровым событиям продажи; не баланс кошелька и не чистая прибыль.'
+  pages[#pages+1]=page('Торговый журнал',ledger)
   local field={}
   if t then
     field[#field+1]='Цель: '..t.target

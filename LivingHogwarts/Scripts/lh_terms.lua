@@ -57,7 +57,7 @@ end
 function T.lines(s,c)
   local t=s.academy
   if not t.start then return {'Учебная программа ещё не начата. Ctrl+F7 — начать авторскую программу.'} end
-  if t.completed then return {'Авторская программа Living Hogwarts окончена.','Доступны свободные занятия, профессии и путешествия.','Это не изменение сюжетного статуса героя.'} end
+  if t.completed then return {'Авторская программа Living Hogwarts окончена.','Доступны свободные занятия, профессии и путешествия.','Дополнительные задания исследователя и лётчика — Ctrl+F1, если включены соответствующие наблюдатели.','Это не изменение сюжетного статуса героя.'} end
   local r=T.report(s,c)
   local a={'Этап '..r.stage..'/3 · дней '..r.elapsed..'/'..r.required}
   for _,v in ipairs(r.subjects) do a[#a+1]=T.names[v.id]..': '..v.actual..'/'..v.required end

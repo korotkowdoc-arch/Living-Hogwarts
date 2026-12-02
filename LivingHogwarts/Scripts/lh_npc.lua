@@ -57,7 +57,7 @@ function N.apply(state,e)
     state.meetings[key]={npc=e.npc,day=e.day,start=e.score,finish=e.amount,status='planned'}
   elseif e.kind=='meet_done' then
     local t=state.meetings[key]
-    if not t or t.status~='planned' or type(e.minute)~='number' or e.minute<t.start or e.minute>t.finish or not t.evidence_by_id or not t.evidence_by_id[e.reason] or e.minute<t.evidence_by_id[e.reason].minute then return false,'no matching meeting evidence' end
+    if not t or t.status~='planned' or type(e.minute)~='number' or e.minute<t.start or e.minute>=1440 or not t.evidence_by_id or not t.evidence_by_id[e.reason] or e.minute<t.evidence_by_id[e.reason].minute then return false,'no matching meeting evidence' end
     t.status='done'
   else return false,'unknown meeting' end
   return true
@@ -78,7 +78,7 @@ function N.completions(state,c)
     if t.day==c.day and t.status=='planned' and t.evidence and t.evidence_by_id then
       local proof=t.evidence_by_id[t.evidence]
       if proof and c.minute>=proof.minute then
-        out[#out+1]={id='meet_done:'..t.day..':'..t.npc,kind='meet_done',day=c.day,minute=math.min(c.minute,t.finish),npc=t.npc,reason=t.evidence}
+        out[#out+1]={id='meet_done:'..t.day..':'..t.npc,kind='meet_done',day=c.day,minute=c.minute,npc=t.npc,reason=t.evidence}
       end
     end
   end

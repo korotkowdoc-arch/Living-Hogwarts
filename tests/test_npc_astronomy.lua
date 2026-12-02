@@ -17,7 +17,16 @@ assert(C.apply(s2,{id='i2',kind='interaction',day=c.day,minute=c.minute,npc='pop
 assert(C.apply(s2,assert(N.plan(s2,c,'poppy'))))
 assert(C.apply(s2,{id='walk',kind='social',activity='walk',day=c.day,minute=570,npc='poppy'}))
 local delayed=N.completions(s2,C.clock(1890,10,6,640))[1]
-assert(delayed and delayed.reason=='walk' and delayed.minute==625 and C.apply(s2,delayed))
+assert(delayed and delayed.reason=='walk' and delayed.minute==640 and C.apply(s2,delayed))
+-- The journal must never rewind when a verified meeting is recorded late.
+local Store=require('lh_store')
+local st=Store.new('ravenclaw')
+assert(Store.commit(st,{id='store_i',kind='interaction',day=c.day,minute=550,npc='poppy'}))
+assert(Store.commit(st,assert(N.plan(st.state,c,'poppy'))))
+assert(Store.commit(st,{id='store_walk',kind='social',activity='walk',day=c.day,minute=570,npc='poppy'}))
+assert(Store.commit(st,{id='store_after',kind='interaction',day=c.day,minute=639,npc='sebastian'}))
+assert(Store.commit(st,assert(N.completions(st.state,C.clock(1890,10,6,640))[1])))
+assert(not st.locked)
 assert(#N.completions(s2,later)==0)
 local n=N.new(); local snap={map='m',clock=c,wall=100}
 N.update(n,snap,{{id='poppy',map='m',distance=20},{id='poppy',map='m',distance=30}})
