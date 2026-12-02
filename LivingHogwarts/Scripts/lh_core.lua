@@ -1,5 +1,6 @@
 -- Pure Lua domain model; no Unreal objects or filesystem access.
 local M = {}
+local Contracts=require('lh_contracts')
 local function clamp(n,a,b) return math.max(a,math.min(b,n)) end
 local function validid(s) return type(s)=='string' and #s<=100 and s:match('^[%w_:%-%.]+$')~=nil end
 local function integer(x) return type(x)=='number' and x==math.floor(x) and math.abs(x)<1000000000 end
@@ -28,7 +29,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={},beast_care={},qualifications={},meal_periods={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={}}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={},beast_care={},qualifications={},meal_periods={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},purchases={},foraged={},sold_items={},contracts={}}
 end
 function M.active(c)
   for _,l in ipairs(M.lessons[c.weekday] or {}) do if c.minute>=l[1] and c.minute<l[2] then return l end end
@@ -153,9 +154,21 @@ function M.apply(s,e)
     end
     if days<3*e.amount or (s.xp[e.subject] or 0)<15*e.amount then return false,'qualification requirements not met' end
     s.qualifications[e.subject]=e.amount; add(s.points,s.house,5*e.amount)
+  elseif e.kind=='contract_offer' or e.kind=='contract_done' then
+    local ok,err=Contracts.apply(s,e); if not ok then return false,err end
+  elseif e.kind=='purchase' or e.kind=='forage' then
+    if not validid(e.reason) or not bounded(e.amount,1,100000) then return false,'invalid inventory event' end
+    if e.kind=='purchase' then add(s.purchases,e.reason,e.amount)
+    else
+      add(s.foraged,e.reason,e.amount)
+      local day=e.day..':forage'
+      local bonus=math.max(0,math.min(1,15-(s.career_daily[day] or 0)))
+      add(s.career_daily,day,bonus); add(s.career,'forage',bonus)
+    end
   elseif e.kind=='trade' then
-    if not validid(e.reason) or not bounded(e.amount,1,99999999) then return false,'invalid trade' end
+    if not validid(e.reason) or not bounded(e.amount,1,99999999) or (e.npc~=nil and (not validid(e.npc) or not bounded(e.score,1,100000))) then return false,'invalid trade' end
     add(s.trade,e.reason,e.amount); s.trade_count=s.trade_count+1
+    if e.npc then add(s.sold_items,e.npc,e.score) end
     local day=e.day..':trade'
     local bonus=math.max(0,math.min(2,20-(s.career_daily[day] or 0)))
     add(s.career_daily,day,bonus); add(s.career,'trade',bonus)
@@ -223,6 +236,7 @@ function M.apply(s,e)
     if not houses[e.house] or not bounded(e.amount,-50,50) or not validid(e.reason) then return false,'invalid points' end
     add(s.points,e.house,e.amount)
   else return false,'unknown event' end
+  Contracts.track(s,e)
   s.seen[e.id]=true
   return true
 end

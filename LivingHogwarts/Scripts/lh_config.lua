@@ -10,6 +10,8 @@ return {
   practical_assignments=true,
   observe_crafting=true,
   observe_trade=true,
+  observe_inventory=true, -- actual count deltas; purchases/foraging, never changes inventory
+  daily_contracts=true,
   native_guide=true, -- native Phoenix popup, log/HUD fallback
   npc_labels={}, -- optional verified NPC ID -> localized display name
   experimental_meal_actions=false, -- opt-in native animation activation on a separate test save

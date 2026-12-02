@@ -23,6 +23,9 @@ local flight=Flight.new()
 local Field=require('lh_field')
 local field=Field.new()
 local Guide=require('lh_guide')
+local Economy=require('lh_economy')
+local Contracts=require('lh_contracts')
+local economy=Economy.new()
 local guide_index=0
 local field_cache={map=nil,id=nil,target=nil,wall=0}
 local last_snapshot=nil
@@ -56,7 +59,7 @@ local function reset_session(reason)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
   guide_index=0; Game.reset_guide()
-  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared)
+  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -79,6 +82,8 @@ local function commit(e)
   elseif e.kind=='assignment_done' then notify('Практическое задание выполнено: +3 балла факультету')
   elseif e.kind=='craft' then log('Verified craft: '..e.subject..' '..e.reason..' x'..e.amount)
   elseif e.kind=='trade' then log('Verified vendor proceeds: '..e.reason..' +'..e.amount..' knuts')
+  elseif e.kind=='purchase' or e.kind=='forage' then log('Verified '..e.kind..': '..e.reason..' x'..e.amount)
+  elseif e.kind=='contract_done' then notify('Рабочее задание выполнено: '..Contracts.specs[e.subject].label)
   elseif e.kind=='beast_care' then log('Verified creature care: '..e.npc..' '..e.reason)
   elseif e.kind=='qualification' then notify('Получена квалификация Living Hogwarts: '..e.subject..' '..e.amount..'/3')
   elseif e.kind=='routine' then log('Observed rest interval')
@@ -123,6 +128,9 @@ local function tick()
     last_clock=c; last_snapshot=snap; actor=snap and snap.actor or nil
     local msg=Core.tick(s,c)
     if msg then notify(msg) end
+    if C.daily_contracts and identity and not suspended then
+      for _,e in ipairs(Contracts.completions(s,c)) do commit(e) end
+    end
     if C.practical_assignments and identity then
       local e=Magic.assignment(c,Core.active(c)); if e and not s.seen[e.id] then commit(e) end
     end
@@ -182,6 +190,15 @@ local function key(k,fn,modified)
   end) end
 end
 key('F10',status)
+if C.daily_contracts then
+  key('F1',function()
+    local c=clock(); local current=Game.identity()
+    if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+    local n=0; for _,e in ipairs(Contracts.offers(s,c,C)) do if commit(e) then n=n+1 end end
+    if n>0 then notify('Рабочие задания дня: '..n..' | Дневник Ctrl+F4')
+    else for _,line in ipairs(Contracts.status(s,c)) do log(line) end; notify('Рабочие задания дня — в дневнике Ctrl+F4') end
+  end,true)
+end
 key('F4',function()
   local c=clock(); local current=Game.identity()
   if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
@@ -244,7 +261,7 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); cast_debounce={}
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); cast_debounce={}
   guide_index=0; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
@@ -343,9 +360,36 @@ local function probes()
     end)
   end
   if C.observe_trade then
-    hook('/Script/Phoenix.InventoryManagerInterface:SellItemFromPlayerInventoryBP',function() end,
-      function(ctx,item,count,vendor,earned)
-        safe('trade after',function() activity(Activities.trade(vendor:get(),count:get(),earned:get(),Game)) end)
+    hook('/Script/Phoenix.InventoryManagerInterface:SellItemFromPlayerInventoryBP',function(ctx,item,count,vendor)
+      local v=safe('sale pre read',function()
+        if identity and not suspended and not restart_pending then return {view=Game.sale_view(item:get()),quantity=count:get(),reason=Game.item_id(vendor:get()),clock=clock()} end
+      end)
+      Economy.before(economy,'sale',v and v.view,v and v.clock,v and v.quantity,v and v.reason)
+    end,function(ctx,item,count,vendor,earned)
+      local v=safe('sale post read',function()
+        if identity and not suspended and not restart_pending then return {view=Game.sale_view(item:get()),quantity=count:get(),reason=Game.item_id(vendor:get()),earned=earned:get(),clock=clock()} end
+      end)
+      local e=Economy.after(economy,'sale',v and v.view,v and v.clock,v and v.quantity,v and v.reason,v and v.earned)
+      if e then activity(e) end
+    end)
+  end
+  if C.observe_inventory then
+    local function read(character,item,delta,reason,holder,variation,unique,stolen)
+      if not identity or suspended or restart_pending then return nil end
+      local r=reason:get(); local n=delta:get()
+      local kind=r==22 and 'purchase' or r==21 and 'forage' or nil
+      if not kind or type(n)~='number' or n<=0 or unique:get()~=false or stolen:get()~=false then return nil end
+      return {kind=kind,view=Game.inventory_view(character:get(),item:get(),holder:get(),variation:get(),false),quantity=n,clock=clock()}
+    end
+    hook('/Script/Phoenix.InventoryManagerInterface:AdjustCount',
+      function(ctx,character,item,delta,reason,holder,variation,suppress,special,other,unique,stolen,keep)
+        local v=safe('inventory pre read',function() return read(character,item,delta,reason,holder,variation,unique,stolen) end)
+        Economy.before(economy,v and v.kind or 'ignored',v and v.view,v and v.clock,v and v.quantity,v and v.kind)
+      end,
+      function(ctx,character,item,delta,reason,holder,variation,suppress,special,other,unique,stolen,keep)
+        local v=safe('inventory post read',function() return read(character,item,delta,reason,holder,variation,unique,stolen) end)
+        local e=Economy.after(economy,v and v.kind or 'ignored',v and v.view,v and v.clock,v and v.quantity,v and v.kind)
+        if e then activity(e) end
       end)
   end
   if C.observe_spell_start then

@@ -4,8 +4,9 @@ local School=require('lh_school')
 local Life=require('lh_life')
 local Field=require('lh_field')
 local G={}
+local Contracts=require('lh_contracts')
 local subjects={{'charms','Заклинания'},{'defence','Защита'},{'transfiguration','Трансфигурация'},{'potions','Зельеварение'},{'herbology','Травология'},{'beasts','Уход за существами'},{'astronomy','Астрономия'}}
-local careers={{'potions','Зельевар'},{'herbology','Травник'},{'beasts','Смотритель существ'},{'trade','Торговец'},{'explorer','Исследователь'},{'flight','Полёты'}}
+local careers={{'potions','Зельевар'},{'herbology','Травник'},{'beasts','Смотритель существ'},{'trade','Торговец'},{'forage','Сборщик'},{'explorer','Исследователь'},{'flight','Полёты'}}
 local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт'}
 local function count(t) local n=0 for _ in pairs(t or {}) do n=n+1 end return n end
 local function time(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
@@ -59,7 +60,8 @@ function G.pages(s,c,identity,cfg)
   end
   local work={}
   for _,x in ipairs(careers) do work[#work+1]=x[2]..': ранг '..Core.career_rank(s,x[1])..' | XP '..(s.career[x[1]] or 0) end
-  work[#work+1]='Продажи: '..s.trade_count
+  work[#work+1]='Продажи: '..s.trade_count..' | Виды товаров: '..count(s.sold_items)
+  work[#work+1]='Виды покупок: '..count(s.purchases)..' | Сбора: '..count(s.foraged)
   work[#work+1]='Посещённые ориентиры: '..count(s.landmarks)
   work[#work+1]='Полёты: '..s.flight.metres..' м'
   pages[#pages+1]=page('Профессии и исследования',work)
@@ -74,6 +76,7 @@ function G.pages(s,c,identity,cfg)
   field[#field+1]='Ctrl+F3 — отменить активное поручение.'
   field[#field+1]='Все данные дневника относятся к Living Hogwarts.'
   pages[#pages+1]=page('Полевые поручения',field)
+  pages[#pages+1]=page('Рабочие задания дня',Contracts.status(s,c))
   return pages
 end
 function G.next(s,c,identity,cfg,index)

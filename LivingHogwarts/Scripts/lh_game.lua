@@ -421,6 +421,24 @@ function G.start_meal(cfg,selected)
     return result==10 or result==7
   end)==true
 end
+-- Read the native count of the actual item/holder/variation from the callback.
+function G.inventory_view(character,item,holder,variation,stolen)
+  return safe(function()
+    if not G.is_player_id(character) or type(stolen)~='boolean' then return nil end
+    local id=G.item_id(item); local h=G.text(holder); local v=G.text(variation); local who=G.item_id(character)
+    if not id or not h or not v or not who then return nil end
+    local lib=StaticFindObject('/Script/Phoenix.Default__InventoryManagerInterface')
+    if not valid(lib) then return nil end
+    local count=lib:GetCount(character,item,0,stolen and 1 or 2,holder,variation)
+    if type(count)~='number' or count~=math.floor(count) or count<0 then return nil end
+    return {key=who..'|'..id..'|'..h..'|'..v..'|'..tostring(stolen),item=id,count=count}
+  end)
+end
+function G.sale_view(item)
+  return safe(function()
+    return G.inventory_view(item.CharacterID,item.ItemName,item.HolderID,item.Variation,item.Stolen)
+  end)
+end
 function G.diagnostic(c,cfg,log)
   local s=G.snapshot(c,cfg)
   if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))
