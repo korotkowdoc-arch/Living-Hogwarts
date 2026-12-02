@@ -7,9 +7,10 @@ local G={}
 local Contracts=require('lh_contracts')
 local NPC=require('lh_npc')
 local Terms=require('lh_terms')
+local Bonds=require('lh_bonds')
 local subjects={{'charms','Заклинания'},{'defence','Защита'},{'transfiguration','Трансфигурация'},{'potions','Зельеварение'},{'herbology','Травология'},{'beasts','Уход за существами'},{'astronomy','Астрономия'}}
 local careers={{'potions','Зельевар'},{'herbology','Травник'},{'beasts','Смотритель существ'},{'trade','Торговец'},{'forage','Сборщик'},{'explorer','Исследователь'},{'flight','Полёты'},{'artificer','Мастер восстановления'}}
-local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт',meeting='Запланированная встреча',relax='Совместный отдых'}
+local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт',meeting='Запланированная встреча',relax='Совместный отдых',kindness='Доброжелательная реплика',insult='Оскорбление',apology='Извинение',interest='Выражен личный интерес',withdraw='Отказ от личного интереса'}
 local function count(t) local n=0 for _ in pairs(t or {}) do n=n+1 end return n end
 local function time(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
 local function label(cfg,id) return (cfg.npc_labels or {})[id] or id end
@@ -66,6 +67,8 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
       local rank=r.trust>=25 and 'близкий друг' or r.trust>=10 and 'друг' or r.trust>=2 and 'знакомый' or 'встречались'
       lines[#lines+1]=label(cfg,a.id)..' — '..rank..' ('..r.trust..')'
       lines[#lines+1]=last and ('  Последнее: '..(names[last.activity] or last.activity)) or '  Нет событий'
+      local days,kinds=Bonds.history(r)
+      lines[#lines+1]='  Совместные дни: '..days..' | Занятия: '..kinds..(r.interest and ' | Личный интерес игрока' or '')
     end
     pages[#pages+1]=page('Знакомые и друзья',lines)
   end

@@ -1,5 +1,6 @@
 -- Link an explicitly dispatched, loaded conversation asset to actual gameplay state.
 local D={}
+local Bonds=require('lh_bonds')
 function D.new() return {} end
 function D.reset(d) d.pending=nil end
 -- Choose authored assets by actual context, never generate speech or invent consent.
@@ -15,7 +16,7 @@ function D.select(entries,state,c,npc)
       local priority=entry.priority or 0
       local trust=entry.min_trust or 0
       local met=entry.meeting_activity==nil or (t and t.status=='planned' and c.minute>=t.start and c.minute<=t.finish and t.activity==entry.meeting_activity)
-      if type(priority)=='number' and type(trust)=='number' and (relation and relation.trust or 0)>=trust and met and (entry.graduate==nil or entry.graduate==state.academy.completed) then
+      if type(priority)=='number' and type(trust)=='number' and (relation and relation.trust or 0)>=trust and met and (entry.graduate==nil or entry.graduate==state.academy.completed) and (entry.interest==nil or entry.interest==(relation and relation.interest==true or false)) and (entry.close_bond~=true or Bonds.ready(relation)) then
         if not bestpriority or priority>bestpriority then best,bestpriority,ambiguous=entry,priority,false
         elseif priority==bestpriority then ambiguous=true end
       end

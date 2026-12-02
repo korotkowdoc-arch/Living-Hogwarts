@@ -3,6 +3,7 @@ local M = {}
 local Contracts=require('lh_contracts')
 local NPC=require('lh_npc')
 local Terms=require('lh_terms')
+local Bonds=require('lh_bonds')
 local function clamp(n,a,b) return math.max(a,math.min(b,n)) end
 local function validid(s) return type(s)=='string' and #s<=100 and s:match('^[%w_:%-%.]+$')~=nil end
 local function integer(x) return type(x)=='number' and x==math.floor(x) and math.abs(x)<1000000000 end
@@ -31,7 +32,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3},relax={2,1}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},assignment_advanced={},repairs={},repair_daily={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},field_counts={},field_visits={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},academy=Terms.new()}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},assignment_advanced={},repairs={},repair_daily={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},dialogue_events={},dialogue_effects={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},field_counts={},field_visits={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},academy=Terms.new()}
 end
 function M.active(c,s)
   if s and s.academy and s.academy.completed then return nil end
@@ -243,10 +244,13 @@ function M.apply(s,e)
     local k=e.day..':'..e.npc..':'..e.reason..':'..e.score
     if s.dialogue[k] then return false,'duplicate choice' end
     s.dialogue[k]=e.amount
+    s.dialogue_events[e.id]={npc=e.npc,day=e.day,minute=e.minute,conversation=e.reason,score=e.score,amount=e.amount}
     local r=s.relationships[e.npc] or {trust=0,affection=0,memory={},last={}}
     r.memory[#r.memory+1]={day=e.day,activity='dialogue',conversation=e.reason,choice=e.score}
     if #r.memory>30 then table.remove(r.memory,1) end
     s.relationships[e.npc]=r
+  elseif e.kind=='dialogue_effect' then
+    local ok,err=Bonds.apply(s,e); if not ok then return false,err end
   elseif e.kind=='academy_start' or e.kind=='academy_term' then
     local ok,err=Terms.apply(s,e); if not ok then return false,err end
     if e.kind=='academy_term' then add(s.points,s.house,5*e.amount) end

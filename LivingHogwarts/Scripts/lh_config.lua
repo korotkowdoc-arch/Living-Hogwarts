@@ -25,6 +25,7 @@ return {
   furniture_actions={}, -- full Station name -> {kind='seat',action=146}; own bed: kind='bed',action=143
   experimental_home_wait=false, -- F2 at own bed, native time wait only; separate test save
   experimental_dialogue_assets=false, -- Ctrl+F6; explicit loaded Creator Kit conversation asset
+  dialogue_effects={}, -- exact NPC -> authored conversation ID -> {total=...,choices={[index]='kindness'|'insult'|'apology'|'interest'|'withdraw'}}
   dialogue_assets={}, -- NPC id -> single asset or ordered variants with min_trust, meeting_activity, graduate, priority
   observe_astronomy=true,
   native_guide=true,

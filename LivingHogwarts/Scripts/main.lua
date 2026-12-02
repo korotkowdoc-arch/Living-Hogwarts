@@ -38,6 +38,7 @@ local Dialogue=require('lh_dialogue')
 local home=Home.new()
 local world=World.new()
 local dialogue=Dialogue.new()
+local Bonds=require('lh_bonds')
 local Repair=require('lh_repair')
 local repair=Repair.new()
 local meeting_activity='any'
@@ -101,11 +102,11 @@ local function commit(e)
   elseif e.kind=='encounter' then log('Observed encounter: '..e.npc)
   elseif e.kind=='interaction' then log('NPC interaction: '..e.npc)
   elseif e.kind=='spell' then log('Verified target effect: '..e.spell)
-  elseif e.kind=='assignment' or e.kind=='assignment_v2' then
+  elseif e.kind=='assignment' or e.kind=='assignment_v2' or e.kind=='assignment_advanced' then
     if e.reason=='care' then notify('Практикум: позаботься о двух разных существах в виварии до полуночи')
     elseif e.reason=='craft' then notify('Практическое задание: получить два разных результата по предмету до полуночи')
     else notify('Практическое задание: успешно воздействовать двумя разными чарами этой дисциплины до полуночи') end
-  elseif e.kind=='assignment_done' or e.kind=='assignment_done_v2' then notify('Практическое задание выполнено: +3 балла факультету')
+  elseif e.kind=='assignment_done' or e.kind=='assignment_done_v2' then notify(s.assignment_advanced[e.day..':'..e.subject..':'..e.reason] and 'Свободный практикум выполнен: +5 XP' or 'Практическое задание выполнено: +3 балла факультету')
   elseif e.kind=='craft' then log('Verified craft: '..e.subject..' '..e.reason..' x'..e.amount)
   elseif e.kind=='trade' then log('Verified vendor proceeds: '..e.reason..' +'..e.amount..' knuts')
   elseif e.kind=='expense' then log('Verified purchase debit: '..e.reason..' -'..e.amount)
@@ -639,7 +640,10 @@ local function probes()
         if not identity or suspended then return end
         local c=clock()
         local e=Life.choice(life,c,Game.item_id(npc:get()),Game.item_id(conversation:get()),choice:get(),total:get())
-        if e and commit(e) and C.npc_life then for _,m in ipairs(NPC.completions(s,c)) do commit(m) end end
+        if e and commit(e) then
+          local consequence=Bonds.event(C,s,e); if consequence then commit(consequence) end
+          if C.npc_life then for _,m in ipairs(NPC.completions(s,c)) do commit(m) end end
+        end
       end)
     end)
   end
