@@ -9,6 +9,8 @@ local Magic=require('lh_magic')
 local Activities=require('lh_activities')
 local Life=require('lh_life')
 local life=Life.new()
+local Companion=require('lh_companion')
+local companion=Companion.new()
 local work=Activities.new()
 local identity=nil
 local cast_debounce={}
@@ -37,7 +39,7 @@ end
 local function reset_session(reason)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
-  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life)
+  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion)
   Observe.reset(observer); last_clock=nil; actor=nil
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -93,6 +95,9 @@ local function tick()
     if C.observe_life and identity and not suspended then
       for _,e in ipairs(Life.sample(life,snap)) do commit(e) end
     else Life.reset(life) end
+    if C.experimental_companion_actions and (companion.pending or companion.owned) then
+      local msg=Companion.poll(companion,Game.companion_context(nil,false),os.time()); if msg then notify(msg) end
+    end
   end)
   if not ok then errors=errors+1; if errors<=3 then log('clock unavailable: '..tostring(err)) end else errors=0 end
 end
@@ -120,6 +125,17 @@ local function key(k,fn,modified)
   end) end
 end
 key('F10',status)
+if C.experimental_companion_actions then
+  key('F8',function()
+    local c=clock(); local current=Game.identity()
+    if not c or not identity or not current or suspended or current.name~=identity.name or current.house~=identity.house then return end
+    local r=life.recent
+    local recent=r and c.stamp>=r.stamp and c.stamp-r.stamp<=5 and r.npc or nil
+    local context=Game.companion_context(recent,true)
+    local _,msg=Companion.request(companion,context,recent,os.time(),Game.companion_dispatch)
+    notify(msg)
+  end,true)
+end
 key('F12',function()
   if not identity then return end
   notify(string.format('Мастерство: зельевар %d | травник %d | торговец %d',Core.career_rank(s,'potions'),Core.career_rank(s,'herbology'),Core.career_rank(s,'trade')))
@@ -133,7 +149,7 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); cast_debounce={}
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); cast_debounce={}
   last_clock=c
   notify('Профиль Living Hogwarts подключён вручную')
 end,true)

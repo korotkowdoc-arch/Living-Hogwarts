@@ -130,6 +130,63 @@ function G.owner_is_player(obj)
   end
   return false
 end
+local function companion_manager()
+  local list=FindAllOf('CompanionManager')
+  if not list or #list~=1 or not valid(list[1]) then return nil end
+  return list[1]
+end
+function G.companion_context(recent,full)
+  return safe(function()
+    local mgr=companion_manager()
+    if not mgr then return nil end
+    local forced=G.text(mgr:GetForcedCompanionName())
+    local raw=G.text(mgr:GetPrimaryCompanionNameBP())
+    if not forced or not raw then return nil end
+    local primary=raw~='' and raw:lower()~='none' and G.item_id(raw) or nil
+    if raw~='' and raw:lower()~='none' and not primary then return nil end
+    local c={forced=forced~='' and forced:lower()~='none',primary=primary,
+      any=mgr:HasAnyCompanion(),following=mgr:HasPrimaryFollowingCompanion(),disabled=mgr:AreSystemicCompanionsDisabled(),safe=false}
+    if not full then return c end
+    local p=G.player()
+    if not valid(p) or p:IsDead()~=false or p:InCombatMode()~=false or p.CharacterMovement.MovementMode~=1 then return c end
+    local st=p:GetCharacterStateInfo()
+    if not valid(st) or st:IsAsleep()~=false then return c end
+    local cc=p.ConversationComponent
+    if not valid(cc) then return c end
+    local conversation=cc:GetCurrentConversation()
+    if valid(conversation) and valid(conversation.CurrentConversation) then return c end
+    c.safe=true
+    if not recent or c.any~=false then return c end
+    local list=FindAllOf('Biped_Character')
+    local pp=pos(p); local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
+    if not map or not list then return c end
+    local count=0
+    for _,npc in ipairs(list) do
+      if G.npc_id(npc)==recent and npc:IsDead()==false and npc:GetFullName():match(' (%S+)%.PersistentLevel%.')==map then
+        local np=pos(npc)
+        if (pp.x-np.x)^2+(pp.y-np.y)^2+(pp.z-np.z)^2<=450^2 then count=count+1 end
+      end
+    end
+    if count~=1 then return c end
+    c.target=recent; c.unlocked={}
+    local array=mgr:GetUnlockedSystemicCompanions()
+    array:ForEach(function(_,entry)
+      local name=G.text(entry:get()); local id=G.item_id(name)
+      if id then c.unlocked[id]=name end
+    end)
+    return c
+  end)
+end
+function G.companion_dispatch(raw,enable)
+  return safe(function()
+    local mgr=companion_manager()
+    if not mgr or not G.item_id(raw) or type(enable)~='boolean' then return false end
+    local f=G.text(mgr:GetForcedCompanionName())
+    if not f or (f~='' and f:lower()~='none') or mgr:AreSystemicCompanionsDisabled()~=false then return false end
+    mgr:SetSystemicCompanionBP(raw,enable)
+    return true
+  end)==true
+end
 function G.diagnostic(c,cfg,log)
   local s=G.snapshot(c,cfg)
   if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))

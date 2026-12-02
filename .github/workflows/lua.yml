@@ -15,3 +15,4 @@ jobs:
           lua5.4 tests/test_runtime.lua
           lua5.4 tests/test_activities.lua
           lua5.4 tests/test_life.lua
+          lua5.4 tests/test_companion.lua

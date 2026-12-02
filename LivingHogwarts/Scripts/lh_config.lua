@@ -11,6 +11,7 @@ return {
   observe_crafting=true,
   observe_trade=true,
   observe_meals=false,
+  experimental_companion_actions=false, -- opt-in native game state changes; separate test save only
   observe_life=true, -- actual companion movement and asleep state, never forces AI or time
   observe_dialogue_choices=true, -- experimental native analytics observer
   -- Deliberate opt-in: one profile file per character/branch of saves.
