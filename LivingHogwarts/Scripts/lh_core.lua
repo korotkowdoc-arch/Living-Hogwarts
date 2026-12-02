@@ -28,7 +28,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={}}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={},beast_care={},qualifications={}}
 end
 function M.active(c)
   for _,l in ipairs(M.lessons[c.weekday] or {}) do if c.minute>=l[1] and c.minute<l[2] then return l end end
@@ -118,6 +118,25 @@ function M.apply(s,e)
     local bonus=math.max(0,math.min(3,30-(s.career_daily[day] or 0)))
     add(s.career_daily,day,bonus); add(s.xp,e.subject,bonus); add(s.career,e.subject,bonus)
     s.successful[day]=s.successful[day] or {}; s.successful[day][e.reason]=true
+  elseif e.kind=='beast_care' then
+    if e.subject~='beasts' or not validid(e.npc) or not validid(e.spell) or (e.reason~='feed' and e.reason~='brush' and e.reason~='harvest') then return false,'invalid beast care' end
+    local k=e.day..':'..e.npc..':'..e.reason
+    if s.beast_care[k] then return false,'daily creature activity cap' end
+    s.beast_care[k]=e.spell
+    local day=e.day..':beasts'
+    local bonus=math.max(0,math.min(2,20-(s.career_daily[day] or 0)))
+    add(s.career_daily,day,bonus); add(s.xp,'beasts',bonus); add(s.career,'beasts',bonus)
+    s.successful[day]=s.successful[day] or {}
+    s.successful[day][e.npc]=true
+  elseif e.kind=='qualification' then
+    if not subjects[e.subject] or e.subject=='astronomy' or not bounded(e.amount,1,3) or e.amount~=(s.qualifications[e.subject] or 0)+1 then return false,'invalid qualification' end
+    local days,seen=0,{}
+    for k,v in pairs(s.assignments) do
+      local day,sub=k:match('^(%d+):([^:]+):')
+      if sub==e.subject and v=='done' and not seen[day] then seen[day]=true; days=days+1 end
+    end
+    if days<3*e.amount or (s.xp[e.subject] or 0)<15*e.amount then return false,'qualification requirements not met' end
+    s.qualifications[e.subject]=e.amount; add(s.points,s.house,5*e.amount)
   elseif e.kind=='trade' then
     if not validid(e.reason) or not bounded(e.amount,1,99999999) then return false,'invalid trade' end
     add(s.trade,e.reason,e.amount); s.trade_count=s.trade_count+1

@@ -18,7 +18,8 @@ function M.assignment(c,l)
   if not l then return nil end
   local reason
   if l[3]=='charms' or l[3]=='defence' or l[3]=='transfiguration' then reason='practice'
-  elseif l[3]=='potions' or l[3]=='herbology' then reason='craft' end
+  elseif l[3]=='potions' or l[3]=='herbology' then reason='craft'
+  elseif l[3]=='beasts' then reason='care' end
   if reason then
     local key=c.day..':'..l[3]..':'..reason
     return {id='assignment:'..key,kind='assignment',day=c.day,minute=c.minute,subject=l[3],reason=reason}
@@ -26,7 +27,7 @@ function M.assignment(c,l)
 end
 function M.completion(state,c,subject)
   local key=c.day..':'..subject
-  local reason=(subject=='potions' or subject=='herbology') and 'craft' or 'practice'
+  local reason=subject=='beasts' and 'care' or ((subject=='potions' or subject=='herbology') and 'craft' or 'practice')
   if state.assignments[key..':'..reason]~='open' then return nil end
   local n=0 for _ in pairs(state.successful[key] or {}) do n=n+1 end
   if n<2 then return nil end

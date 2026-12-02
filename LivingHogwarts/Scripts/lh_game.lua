@@ -187,6 +187,51 @@ function G.companion_dispatch(raw,enable)
     return true
   end)==true
 end
+function G.creature_state(st)
+  return safe(function()
+    if not valid(st) then return nil end
+    local uid=st:GetCreatureUID()
+    local species=G.item_id(st:GetTypeID())
+    if type(uid)~='number' or uid~=math.floor(uid) or uid<=0 or uid>=2147483648 or not species or st:IsCreatureCaptured()~=true then return nil end
+    return {uid=uid,type=species,sanctuary=st:IsInSanctuary(),ready=st:GetIsByproductReady(),cooldown=st:IsByproductOnCooldown()}
+  end)
+end
+function G.creature_from_actor(actor)
+  return safe(function()
+    if not valid(actor) or not actor:IsA(StaticFindObject('/Script/Phoenix.Creature_Character')) then return nil end
+    local managers=FindAllOf('CreatureManager')
+    if not managers or #managers~=1 or not valid(managers[1]) then return nil end
+    return G.creature_state(managers[1]:BP_GetCreatureStateByActor(actor))
+  end)
+end
+-- Explicit native interaction only with a configured, uniquely resolved nearby NPC.
+function G.begin_conversation(cfg,recent)
+  return safe(function()
+    if not recent or not cfg[recent] then return false end
+    local p=G.player()
+    if not valid(p) or p:IsDead()~=false or p:InCombatMode()~=false or p.CharacterMovement.MovementMode~=1 then return false end
+    local st=p:GetCharacterStateInfo()
+    if not valid(st) or st:IsAsleep()~=false then return false end
+    local cc=p.ConversationComponent
+    if not valid(cc) then return false end
+    local cur=cc:GetCurrentConversation()
+    if valid(cur) and valid(cur.CurrentConversation) then return false end
+    local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
+    local pp=pos(p); local target=nil
+    if not map then return false end
+    for _,npc in ipairs(FindAllOf('Biped_Character') or {}) do
+      if G.npc_id(npc)==recent and npc:IsDead()==false and npc:GetFullName():match(' (%S+)%.PersistentLevel%.')==map then
+        local np=pos(npc)
+        if (pp.x-np.x)^2+(pp.y-np.y)^2+(pp.z-np.z)^2<=300^2 then
+          if target then return false end
+          target=npc
+        end
+      end
+    end
+    if not valid(target) then return false end
+    return cc:BeginInteraction(target)==true
+  end)==true
+end
 function G.diagnostic(c,cfg,log)
   local s=G.snapshot(c,cfg)
   if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))

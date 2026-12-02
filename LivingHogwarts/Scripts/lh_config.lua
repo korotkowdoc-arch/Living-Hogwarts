@@ -11,6 +11,9 @@ return {
   observe_crafting=true,
   observe_trade=true,
   observe_meals=false,
+  observe_beasts=true,
+  experimental_conversation_actions=false, -- opt-in native interaction, does not create dialogue assets
+  conversation_npcs={}, -- exact verified NPC IDs; empty denies all
   experimental_companion_actions=false, -- opt-in native game state changes; separate test save only
   observe_life=true, -- actual companion movement and asleep state, never forces AI or time
   observe_dialogue_choices=true, -- experimental native analytics observer
@@ -21,5 +24,5 @@ return {
   npc_classes={}, -- exact author-verified class -> stable NPC id
   spell_classes={}, -- exact author-verified class -> {spell=...,subject=...}
   exploration=true,
-  diagnostic_classes={'Scheduler','PhoenixHUD','Biped_Player','UIManager','FastTravelLocation'}
+  diagnostic_classes={'Scheduler','PhoenixHUD','Biped_Player','UIManager','FastTravelLocation','CreatureManager','Station','ConversationComponent','CompanionManager'}
 }

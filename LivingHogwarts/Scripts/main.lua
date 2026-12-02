@@ -11,6 +11,9 @@ local Life=require('lh_life')
 local life=Life.new()
 local Companion=require('lh_companion')
 local companion=Companion.new()
+local Beasts=require('lh_beasts')
+local School=require('lh_school')
+local beasts=Beasts.new()
 local work=Activities.new()
 local identity=nil
 local cast_debounce={}
@@ -39,7 +42,7 @@ end
 local function reset_session(reason)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
-  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion)
+  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts)
   Observe.reset(observer); last_clock=nil; actor=nil
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -56,11 +59,14 @@ local function commit(e)
   elseif e.kind=='interaction' then log('NPC interaction: '..e.npc)
   elseif e.kind=='spell' then log('Verified target effect: '..e.spell)
   elseif e.kind=='assignment' then
-    if e.reason=='craft' then notify('Практическое задание: получить два разных результата по предмету до полуночи')
+    if e.reason=='care' then notify('Практикум: позаботься о двух разных существах в виварии до полуночи')
+    elseif e.reason=='craft' then notify('Практическое задание: получить два разных результата по предмету до полуночи')
     else notify('Практическое задание: успешно воздействовать двумя разными чарами этой дисциплины до полуночи') end
   elseif e.kind=='assignment_done' then notify('Практическое задание выполнено: +3 балла факультету')
   elseif e.kind=='craft' then log('Verified craft: '..e.subject..' '..e.reason..' x'..e.amount)
   elseif e.kind=='trade' then log('Verified vendor proceeds: '..e.reason..' +'..e.amount..' knuts')
+  elseif e.kind=='beast_care' then log('Verified creature care: '..e.npc..' '..e.reason)
+  elseif e.kind=='qualification' then notify('Получена квалификация Living Hogwarts: '..e.subject..' '..e.amount..'/3')
   elseif e.kind=='routine' then log('Observed rest interval')
   elseif e.kind=='dialogue' then log('Observed NPC choice: '..e.npc..' '..e.reason..' '..e.score)
   elseif e.kind=='social' and e.activity=='walk' then notify('Совместная прогулка: '..e.npc..' | доверие +2 (Living Hogwarts)') end
@@ -125,6 +131,14 @@ local function key(k,fn,modified)
   end) end
 end
 key('F10',status)
+key('F7',function() if identity then local c=clock(); if c then notify(School.status(s,c)) end end end,true)
+if C.experimental_conversation_actions then
+  key('F6',function()
+    local c=clock(); local current=Game.identity(); local r=life.recent
+    if not c or not identity or not current or suspended or identity.name~=current.name or identity.house~=current.house or not r or c.stamp<r.stamp or c.stamp-r.stamp>5 then return end
+    if Game.begin_conversation(C.conversation_npcs or {},r.npc) then log('Native conversation interaction accepted') else notify('Сейчас беседа недоступна') end
+  end,true)
+end
 if C.experimental_companion_actions then
   key('F8',function()
     local c=clock(); local current=Game.identity()
@@ -149,7 +163,7 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); cast_debounce={}
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); cast_debounce={}
   last_clock=c
   notify('Профиль Living Hogwarts подключён вручную')
 end,true)
@@ -170,7 +184,17 @@ local function lifecycle()
     safe('load lifecycle',function() if Game.same_player(ctx:get()) then reset_session('OnSaveGameLoaded') end end)
   end)
 end
-local function spell_event(kind,obj)
+local function finish_assignment(c,subject)
+  local done=Magic.completion(s,c,subject)
+  if done and commit(done) then
+    local q=School.qualification(s,c,subject); if q then commit(q) end
+  end
+end
+local function beast_event(e)
+  if not e or not identity or suspended then return end
+  local c=clock(); if c and commit(Beasts.event(e,c)) then finish_assignment(c,'beasts') end
+end
+local function spell_event(kind,obj,target)
   if suspended or not identity then return end
   local raw=Game.spell(obj); if not raw then return end
   local m=Magic.resolve(raw)
@@ -178,6 +202,10 @@ local function spell_event(kind,obj)
     local k='unknown:'..raw
     if not cast_debounce[k] then cast_debounce[k]=os.time(); log('Unclassified player spell: '..raw) end
     return
+  end
+  if kind=='spell' and m.subject=='beasts' then
+    if C.observe_beasts then beast_event(Beasts.effect(target,m.spell,Game)) end
+    return -- care is tied to a real sanctuary creature; generic spell success is insufficient
   end
   local c=clock(); if not c then return end
   local k=c.day..':'..m.spell
@@ -187,17 +215,24 @@ local function spell_event(kind,obj)
   local count=kind=='spell' and s.spells or s.practice
   local n=(count[k] or 0)+1
   if commit{id=kind..':'..k..':'..n,kind=kind,day=c.day,minute=c.minute,spell=m.spell,subject=m.subject} and kind=='spell' then
-    local done=Magic.completion(s,c,m.subject); if done then commit(done) end
+    finish_assignment(c,m.subject)
   end
 end
 local function activity(e)
   if not e or not identity or suspended then return end
   local c=clock(); if not c then return end
   if commit(Activities.event(e,c,store.count+1)) and e.subject then
-    local done=Magic.completion(s,c,e.subject); if done then commit(done) end
+    finish_assignment(c,e.subject)
   end
 end
 local function probes()
+  if C.observe_beasts then
+    hook('/Script/Phoenix.CreatureState:OnHarvestByproduct',function(ctx,collector)
+      safe('beast before',function() if identity and not suspended then Beasts.before(beasts,ctx:get(),collector:get(),Game,clock()) end end)
+    end,function(ctx,collector)
+      safe('beast after',function() beast_event(Beasts.after(beasts,ctx:get(),collector:get(),Game,clock())) end)
+    end)
+  end
   if C.observe_crafting then
     hook('/Script/Phoenix.BrewingSite:CollectPotion',function(ctx,collector)
       safe('potion before',function()
@@ -232,7 +267,7 @@ local function probes()
   if C.observe_spell_effect then
     hook('/Script/Phoenix.SpellTool:OnAffectTarget',function(ctx,target,component,affected)
       safe('spell effect',function()
-        if affected:get()==true and valid(target:get()) then spell_event('spell',ctx:get()) end
+        if affected:get()==true and valid(target:get()) then spell_event('spell',ctx:get(),target:get()) end
       end)
     end)
   end
