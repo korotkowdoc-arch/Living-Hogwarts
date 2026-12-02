@@ -232,10 +232,39 @@ function G.begin_conversation(cfg,recent)
     return cc:BeginInteraction(target)==true
   end)==true
 end
+function G.meal_context(ability,context)
+  return safe(function()
+    if not valid(ability) or not valid(context) or not G.same_player(context:GetSelfActor()) or not G.same_player(context:GetOwner()) then return nil end
+    return {id=context:GetFullName(),length=ability:GetLength(),ratio=context:GetCurrentTimeRatio()}
+  end)
+end
+function G.nearby_stations(log)
+  local p=G.player()
+  if not valid(p) then return end
+  local pp=pos(p); local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
+  if not map then return end
+  local found={}
+  for _,o in ipairs(FindAllOf('Station') or {}) do
+    safe(function()
+      if not valid(o) or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return end
+      local v=pos(o); local d=(pp.x-v.x)^2+(pp.y-v.y)^2+(pp.z-v.z)^2
+      if d>1500^2 then return end
+      local sc=o:GetStationComponent()
+      if not valid(sc) then return end
+      found[#found+1]={distance=d,name=o:GetFullName(),bed=sc:IsABed(),mesh=G.text(sc:GetMeshName()),v=v}
+    end)
+  end
+  table.sort(found,function(a,b) return a.distance<b.distance end)
+  for i=1,math.min(#found,15) do
+    local f=found[i]
+    log(string.format('STATION bed=%s distance=%.1fm mesh=%s x=%.1f y=%.1f z=%.1f %s',tostring(f.bed),math.sqrt(f.distance)/100,f.mesh or '?',f.v.x,f.v.y,f.v.z,f.name))
+  end
+end
 function G.diagnostic(c,cfg,log)
   local s=G.snapshot(c,cfg)
   if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))
   else log('Controlled player / map unavailable') end
+  if cfg.diagnostics then safe(function() G.nearby_stations(log) end) end
   for _,class in ipairs(cfg.diagnostic_classes or {}) do
     local list=safe(function() return FindAllOf(class) end) or {}
     log('CLASS '..class..' count='..#list)

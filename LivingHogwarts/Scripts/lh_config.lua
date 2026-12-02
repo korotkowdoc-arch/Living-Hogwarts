@@ -10,7 +10,8 @@ return {
   practical_assignments=true,
   observe_crafting=true,
   observe_trade=true,
-  observe_meals=false,
+  observe_meals=true, -- count only complete player-owned animation with all three callbacks
+  shared_practice=true,
   observe_beasts=true,
   experimental_conversation_actions=false, -- opt-in native interaction, does not create dialogue assets
   conversation_npcs={}, -- exact verified NPC IDs; empty denies all

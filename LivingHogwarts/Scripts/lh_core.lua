@@ -28,7 +28,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={},beast_care={},qualifications={}}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={},beast_care={},qualifications={},meal_periods={}}
 end
 function M.active(c)
   for _,l in ipairs(M.lessons[c.weekday] or {}) do if c.minute>=l[1] and c.minute<l[2] then return l end end
@@ -169,6 +169,15 @@ function M.apply(s,e)
     r.memory[#r.memory+1]={day=e.day,activity='dialogue',conversation=e.reason,choice=e.score}
     if #r.memory>30 then table.remove(r.memory,1) end
     s.relationships[e.npc]=r
+  elseif e.kind=='meal_observed' then
+    if e.reason~='small' and e.reason~='large' then return false,'invalid meal size' end
+    if not bounded(e.minute,0,1439) then return false,'invalid meal time' end
+    local m=e.minute
+    local period=(m>=420 and m<540 and 'breakfast') or (m>=720 and m<840 and 'lunch') or (m>=1080 and m<1200 and 'dinner') or 'snack'
+    if e.activity~=period then return false,'incorrect meal period' end
+    local k=e.day..':'..period
+    if (s.meal_periods[k] or 0)>=(period=='snack' and 3 or 1) then return false,'meal period cap' end
+    add(s.meal_periods,k,1); s.meals=s.meals+1
   elseif e.kind=='meal' then
     s.meals=s.meals+1
   elseif e.kind=='social' then

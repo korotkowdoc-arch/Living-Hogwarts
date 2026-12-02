@@ -14,6 +14,10 @@ local companion=Companion.new()
 local Beasts=require('lh_beasts')
 local School=require('lh_school')
 local beasts=Beasts.new()
+local Meals=require('lh_meals')
+local Shared=require('lh_shared')
+local meals=Meals.new()
+local shared=Shared.new()
 local work=Activities.new()
 local identity=nil
 local cast_debounce={}
@@ -42,7 +46,7 @@ end
 local function reset_session(reason)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
-  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts)
+  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared)
   Observe.reset(observer); last_clock=nil; actor=nil
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -69,6 +73,8 @@ local function commit(e)
   elseif e.kind=='qualification' then notify('Получена квалификация Living Hogwarts: '..e.subject..' '..e.amount..'/3')
   elseif e.kind=='routine' then log('Observed rest interval')
   elseif e.kind=='dialogue' then log('Observed NPC choice: '..e.npc..' '..e.reason..' '..e.score)
+  elseif e.kind=='meal_observed' then log('Completed player food animation: '..e.activity)
+  elseif e.kind=='social' and e.activity=='study' then notify('Практика в компании: '..e.npc..' | доверие +2 (Living Hogwarts)')
   elseif e.kind=='social' and e.activity=='walk' then notify('Совместная прогулка: '..e.npc..' | доверие +2 (Living Hogwarts)') end
   return true
 end
@@ -100,7 +106,8 @@ local function tick()
     for _,e in ipairs(Observe.sample(observer,snap,C)) do commit(e) end
     if C.observe_life and identity and not suspended then
       for _,e in ipairs(Life.sample(life,snap)) do commit(e) end
-    else Life.reset(life) end
+      if C.shared_practice then Shared.sample(shared,snap) else Shared.reset(shared) end
+    else Life.reset(life); Shared.reset(shared) end
     if C.experimental_companion_actions and (companion.pending or companion.owned) then
       local msg=Companion.poll(companion,Game.companion_context(nil,false),os.time()); if msg then notify(msg) end
     end
@@ -120,6 +127,10 @@ local function status()
   local text=string.format('%s %02d:%02d',c.date,math.floor(c.minute/60),c.minute%60)
   if l then text=text..' | '..l[4] elseif n then text=text..string.format(' | %s %02d:%02d (+%d дн.)',n[4],math.floor(n[1]/60),n[1]%60,offset) end
   if C.observe_life and not l then text=text..' | '..Life.period(c) end
+  if identity and C.observe_meals then
+    local n=0; for _,p in ipairs({'breakfast','lunch','dinner','snack'}) do n=n+(s.meal_periods[c.day..':'..p] or 0) end
+    text=text..' | Приёмы пищи сегодня: '..n
+  end
   local explored=0 for _ in pairs(s.explored) do explored=explored+1 end
   notify(text..(identity and (' | Баллы: '..s.points[s.house]..' | Участки: '..explored) or ' | Профиль персонажа не определён'))
 end
@@ -163,7 +174,7 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); cast_debounce={}
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); cast_debounce={}
   last_clock=c
   notify('Профиль Living Hogwarts подключён вручную')
 end,true)
@@ -190,9 +201,14 @@ local function finish_assignment(c,subject)
     local q=School.qualification(s,c,subject); if q then commit(q) end
   end
 end
+local function shared_result(c,subject,token)
+  if not C.shared_practice then return end
+  local snap=Game.snapshot(c,C); Shared.sample(shared,snap)
+  local e=Shared.result(shared,c,subject,token,os.time()); if e then commit(e) end
+end
 local function beast_event(e)
   if not e or not identity or suspended then return end
-  local c=clock(); if c and commit(Beasts.event(e,c)) then finish_assignment(c,'beasts') end
+  local c=clock(); if c and commit(Beasts.event(e,c)) then shared_result(c,'beasts',e.npc); finish_assignment(c,'beasts') end
 end
 local function spell_event(kind,obj,target)
   if suspended or not identity then return end
@@ -215,6 +231,7 @@ local function spell_event(kind,obj,target)
   local count=kind=='spell' and s.spells or s.practice
   local n=(count[k] or 0)+1
   if commit{id=kind..':'..k..':'..n,kind=kind,day=c.day,minute=c.minute,spell=m.spell,subject=m.subject} and kind=='spell' then
+    shared_result(c,m.subject,m.spell)
     finish_assignment(c,m.subject)
   end
 end
@@ -222,6 +239,7 @@ local function activity(e)
   if not e or not identity or suspended then return end
   local c=clock(); if not c then return end
   if commit(Activities.event(e,c,store.count+1)) and e.subject then
+    shared_result(c,e.subject,e.reason)
     finish_assignment(c,e.subject)
   end
 end
@@ -296,8 +314,25 @@ local function probes()
   if C.observe_meals then
     for _,size in ipairs({'Small','Large'}) do
       local name='ABL_EatFood'..size
-      hook('/Game/Pawn/Student/Abilities/Interactions/PartialBody/'..name..'.'..name..'_C:OnAbilityStart',function()
-        log('candidate meal (owner/completion unverified): '..name)
+      local kind=size:lower()
+      local base='/Game/Pawn/Student/Abilities/Interactions/PartialBody/'..name..'.'..name..'_C:'
+      hook(base..'OnAbilityInterrupt',function(ctx,context)
+        safe('meal interruption',function() Meals.interrupt(meals,kind,Game.meal_context(ctx:get(),context:get())) end)
+      end)
+      hook(base..'OnAbilityEnd',function(ctx,context)
+        safe('meal end',function()
+          if not registered[base..'OnAbilityInterrupt'] or not identity or suspended then return end
+          local c=clock()
+          local e=Meals.finish(meals,kind,Game.meal_context(ctx:get(),context:get()),c,os.time())
+          if e then e.activity=Meals.period(c); e.id='meal:'..c.day..':'..(store.count+1); commit(e) end
+        end)
+      end)
+      hook(base..'OnAbilityStart',function(ctx,context)
+        safe('meal start',function()
+          if registered[base..'OnAbilityInterrupt'] and registered[base..'OnAbilityEnd'] and identity and not suspended then
+            Meals.start(meals,kind,Game.meal_context(ctx:get(),context:get()),clock(),os.time())
+          end
+        end)
       end)
     end
   end
