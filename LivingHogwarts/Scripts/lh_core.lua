@@ -28,7 +28,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={},beast_care={},qualifications={},meal_periods={},flight={metres=0,seconds=0,segments=0}}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={},beast_care={},qualifications={},meal_periods={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={}}
 end
 function M.active(c)
   for _,l in ipairs(M.lessons[c.weekday] or {}) do if c.minute>=l[1] and c.minute<l[2] then return l end end
@@ -54,6 +54,22 @@ function M.tick(s,c)
   return l[4]..' — занятие по расписанию'
 end
 local function add(t,k,n) t[k]=(t[k] or 0)+n end
+local function social(s,npc,activity,day)
+  local r=s.relationships[npc] or {trust=0,affection=0,memory={},last={}}
+  local k=day..':'..activity
+  if r.last[k] then return false end
+  local a=activities[activity]
+  r.trust=clamp(r.trust+a[1],-100,100); r.affection=clamp(r.affection+a[2],-100,100)
+  r.last[k]=true; r.memory[#r.memory+1]={day=day,activity=activity}
+  if #r.memory>30 then table.remove(r.memory,1) end
+  s.relationships[npc]=r
+  -- Internal friendship milestone, not an actual letter written by a game NPC.
+  if r.trust>=10 and not s.letters[npc] then s.letters[npc]={kind='invitation',day=day,read=false} end
+  return true
+end
+local function field_match(t,e)
+  return t and t.status=='active' and t.day==e.day and t.target==e.reason and t.map==e.spell and t.activity==e.activity and t.npc==e.npc
+end
 -- Only feed domain events after the game adapter has verified the corresponding action.
 -- event IDs are stable across retries; all state changes happen after validation.
 function M.apply(s,e)
@@ -169,6 +185,20 @@ function M.apply(s,e)
     r.memory[#r.memory+1]={day=e.day,activity='dialogue',conversation=e.reason,choice=e.score}
     if #r.memory>30 then table.remove(r.memory,1) end
     s.relationships[e.npc]=r
+  elseif e.kind=='field_offer' then
+    if not validid(e.reason) or not validid(e.spell) or not bounded(e.amount,40,1000) or not bounded(e.minute,0,1439) then return false,'invalid field target' end
+    if (e.activity=='companion' and not validid(e.npc)) or (e.activity=='solo' and e.npc~=nil) or (e.activity~='companion' and e.activity~='solo') then return false,'invalid field companion' end
+    if s.field_daily[e.day] or (s.field_trip and s.field_trip.day==e.day and s.field_trip.status=='active') then return false,'already assigned' end
+    s.field_trip={status='active',day=e.day,target=e.reason,map=e.spell,activity=e.activity,npc=e.npc,started=e.id,distance=e.amount}
+  elseif e.kind=='field_cancel' then
+    if not field_match(s.field_trip,e) then return false,'no matching field trip' end
+    s.field_trip.status='cancelled'
+  elseif e.kind=='field_done' then
+    if not field_match(s.field_trip,e) or s.field_daily[e.day] or not bounded(e.amount,30,100000) or not bounded(e.score,15,100000) then return false,'invalid field completion' end
+    s.field_trip.status='done'; s.field_daily[e.day]=true
+    s.landmarks[e.spell..':'..e.reason]=e.day
+    add(s.career,'explorer',3); add(s.points,s.house,2)
+    if e.activity=='companion' then social(s,e.npc,'adventure',e.day) end
   elseif e.kind=='flight' then
     if e.reason~='broom' or not bounded(e.amount,100,20000) or not bounded(e.score,15,306) then return false,'invalid flight practice' end
     s.flight.metres=s.flight.metres+e.amount; s.flight.seconds=s.flight.seconds+e.score; s.flight.segments=s.flight.segments+1
@@ -188,14 +218,7 @@ function M.apply(s,e)
     s.meals=s.meals+1
   elseif e.kind=='social' then
     if not validid(e.npc) or not activities[e.activity] then return false,'invalid social action' end
-    local r=s.relationships[e.npc] or {trust=0,affection=0,memory={},last={}}
-    local k=e.day..':'..e.activity
-    if r.last[k] then return false,'daily activity cap' end
-    local a=activities[e.activity]; r.trust=clamp(r.trust+a[1],-100,100); r.affection=clamp(r.affection+a[2],-100,100)
-    r.last[k]=true; r.memory[#r.memory+1]={day=e.day,activity=e.activity}
-    if #r.memory>30 then table.remove(r.memory,1) end
-    s.relationships[e.npc]=r
-    if r.trust>=10 and not s.letters[e.npc] then s.letters[e.npc]={kind='invitation',day=e.day,read=false} end
+    if not social(s,e.npc,e.activity,e.day) then return false,'daily activity cap' end
   elseif e.kind=='house_points' then
     if not houses[e.house] or not bounded(e.amount,-50,50) or not validid(e.reason) then return false,'invalid points' end
     add(s.points,e.house,e.amount)

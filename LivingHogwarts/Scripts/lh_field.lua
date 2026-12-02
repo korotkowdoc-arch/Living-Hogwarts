@@ -1,0 +1,72 @@
+-- Player-requested field trips to real, available landmarks. No fabricated coordinates.
+local F={}
+local function finite(n) return type(n)=='number' and n==n and math.abs(n)<100000000 end
+local function pos(p) return p and finite(p.x) and finite(p.y) and finite(p.z) end
+local function dist(a,b)
+  if not pos(a) or not pos(b) then return math.huge end
+  return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2)
+end
+local function id(v) return type(v)=='string' and #v>0 and #v<=60 and v:match('^[%w_:%-%.]+$')~=nil end
+function F.map_id(map)
+  if type(map)~='string' or #map==0 then return nil end
+  local h=0
+  for i=1,#map do h=(h*131+map:byte(i))%2147483647 end
+  return tostring(h)
+end
+function F.new() return {previous=nil,metres=0,seconds=0,arrival=0,token=nil} end
+function F.reset(f) f.previous=nil; f.metres=0; f.seconds=0; f.arrival=0; f.token=nil end
+local function safe_foot(s)
+  return s and s.clock and s.travel=='foot' and s.onfoot==true and s.combat==false and s.asleep==false and pos(s.pos)
+end
+function F.active(state,c)
+  local t=state.field_trip
+  if t and t.day==c.day and t.status=='active' then return t end
+end
+function F.offer(state,c,s,landmarks,seq)
+  if not safe_foot(s) then return nil,'Поручение доступно только пешком вне боя' end
+  if F.active(state,c) then return nil,'Уже есть активное поручение' end
+  if state.field_daily[c.day] then return nil,'Полевое поручение сегодня уже выполнено' end
+  local map=F.map_id(s.map)
+  local best,bestd,bestscore
+  for _,l in ipairs(landmarks or {}) do
+    local d=dist(s.pos,l.pos)
+    if id(l.id) and l.map==s.map and l.available==true and d>=4000 and d<=100000 then
+      local known=state.landmarks[map..':'..l.id]~=nil
+      local score=d+(known and 1000000 or 0)
+      if not best or score<bestscore or (score==bestscore and l.id<best.id) then best=l; bestd=d; bestscore=score end
+    end
+  end
+  if not best then return nil,'Нет доступного ориентира поблизости; переместись в другую область' end
+  local npc=s.companion and s.companion.id
+  if not id(npc) or dist(s.pos,s.companion and s.companion.pos)>700 then npc=nil end
+  return {id='field_offer:'..c.day..':'..seq,kind='field_offer',day=c.day,minute=c.minute,reason=best.id,spell=map,activity=npc and 'companion' or 'solo',npc=npc,amount=math.floor(bestd/100)},nil,best
+end
+function F.cancel(t,c,seq)
+  if not t or t.day~=c.day or t.status~='active' then return nil end
+  return {id='field_cancel:'..c.day..':'..seq,kind='field_cancel',day=c.day,minute=c.minute,reason=t.target,spell=t.map,activity=t.activity,npc=t.npc}
+end
+function F.arrival_candidate(t,s,target)
+  return t and s and target and target.available==true and target.id==t.target and target.map==s.map and F.map_id(s.map)==t.map and dist(s.pos,target.pos)<=1200
+end
+function F.sample(f,t,s,target,live)
+  if not t or not safe_foot(s) or s.clock.day~=t.day or F.map_id(s.map)~=t.map then F.reset(f); return nil end
+  local token=t.day..':'..t.map..':'..t.target..':'..(t.npc or '')..':'..t.started
+  if f.token~=token then F.reset(f); f.token=token end
+  local function companion(v)
+    return t.activity~='companion' or (v.companion and v.companion.id==t.npc and dist(v.pos,v.companion.pos)<=1000)
+  end
+  local p=f.previous; f.previous=s
+  if not p or not companion(p) or not companion(s) or p.actor~=s.actor or p.map~=s.map then
+    f.metres=0; f.seconds=0; f.arrival=0; return nil
+  end
+  local dt=s.clock.stamp-p.clock.stamp; local wall=s.wall-p.wall; local step=dist(p.pos,s.pos)
+  if dt<0 or dt>5 or wall<0 or wall>6 or step>2000 then f.metres=0; f.seconds=0; f.arrival=0; return nil end
+  if step>=10 and wall>0 then f.metres=f.metres+step/100; f.seconds=f.seconds+wall end
+  if live==true and F.arrival_candidate(t,s,target) and F.arrival_candidate(t,p,target) and f.metres>=30 and f.seconds>=15 then
+    f.arrival=f.arrival+wall
+  else f.arrival=0 end
+  if f.arrival>=6 then
+    return {id='field_done:'..t.day,kind='field_done',day=t.day,minute=s.clock.minute,reason=t.target,spell=t.map,activity=t.activity,npc=t.npc,amount=math.min(100000,math.floor(f.metres)),score=math.min(100000,math.floor(f.seconds))}
+  end
+end
+return F

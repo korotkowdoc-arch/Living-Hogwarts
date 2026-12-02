@@ -20,6 +20,9 @@ local meals=Meals.new()
 local shared=Shared.new()
 local Flight=require('lh_flight')
 local flight=Flight.new()
+local Field=require('lh_field')
+local field=Field.new()
+local field_cache={map=nil,id=nil,target=nil,wall=0}
 local last_snapshot=nil
 local restart_pending=false
 local work=Activities.new()
@@ -51,7 +54,7 @@ local function reset_session(reason)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
   identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared)
-  Observe.reset(observer); Flight.reset(flight); last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
+  Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
 local function commit(e)
@@ -77,6 +80,9 @@ local function commit(e)
   elseif e.kind=='qualification' then notify('Получена квалификация Living Hogwarts: '..e.subject..' '..e.amount..'/3')
   elseif e.kind=='routine' then log('Observed rest interval')
   elseif e.kind=='dialogue' then log('Observed NPC choice: '..e.npc..' '..e.reason..' '..e.score)
+  elseif e.kind=='field_offer' then notify('Полевое поручение: '..e.reason..' | '..e.amount..' м'..(e.npc and ' | '..e.npc or ''))
+  elseif e.kind=='field_cancel' then notify('Полевое поручение отменено')
+  elseif e.kind=='field_done' then notify('Полевое поручение выполнено: +2 балла'..(e.npc and ' | совместное приключение' or ''))
   elseif e.kind=='flight' then log('Verified broom flight: '..e.amount..' m')
   elseif e.kind=='meal_observed' then log('Completed player food animation: '..e.activity)
   elseif e.kind=='social' and e.activity=='study' then notify('Практика в компании: '..e.npc..' | доверие +2 (Living Hogwarts)')
@@ -101,7 +107,7 @@ local function tick()
       if not (identity and current and identity.name==current.name and identity.house==current.house and Flight.same_rider_transition(last_snapshot,snap)) then
         reset_session('ClientRestart without verified broom transition')
       else
-        restart_pending=false; Observe.reset(observer); Life.reset(life); Shared.reset(shared); Flight.reset(flight)
+        restart_pending=false; Observe.reset(observer); Life.reset(life); Shared.reset(shared); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
         log('Verified same-rider broom transition')
       end
     end
@@ -120,11 +126,24 @@ local function tick()
     for _,e in ipairs(Observe.sample(observer,snap,C)) do commit(e) end
     if C.observe_flight and identity and not suspended then
       local e=Flight.sample(flight,snap,store.count+1); if e then commit(e) end
-    else Flight.reset(flight) end
+    else Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0} end
     if C.observe_life and identity and not suspended then
       for _,e in ipairs(Life.sample(life,snap)) do commit(e) end
       if C.shared_practice then Shared.sample(shared,snap) else Shared.reset(shared) end
     else Life.reset(life); Shared.reset(shared) end
+    if C.field_trips and snap and identity and not suspended then
+      local t=Field.active(s,c)
+      if t and Field.map_id(snap.map)==t.map then
+        local now=os.time()
+        if field_cache.map~=snap.map or field_cache.id~=t.target or now-field_cache.wall>=10 or now<field_cache.wall then
+          field_cache={map=snap.map,id=t.target,target=Game.landmark(snap.map,t.target),wall=now}
+        end
+        local target=field_cache.target
+        local live=false
+        if Field.arrival_candidate(t,snap,target) then target=Game.landmark(snap.map,t.target); live=target~=nil end
+        local e=Field.sample(field,t,snap,target,live); if e then commit(e); Field.reset(field) end
+      else Field.reset(field) end
+    else Field.reset(field) end
     if C.experimental_companion_actions and (companion.pending or companion.owned) then
       local msg=Companion.poll(companion,Game.companion_context(nil,false),os.time()); if msg then notify(msg) end
     end
@@ -160,6 +179,27 @@ local function key(k,fn,modified)
   end) end
 end
 key('F10',status)
+if C.field_trips then
+  key('F5',function()
+    local c=clock(); local current=Game.identity()
+    if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+    local t=Field.active(s,c)
+    if t then notify('Активное поручение: '..t.target..' | Ctrl+F3 — отменить'); return end
+    local snap=Game.snapshot(c,C)
+    if not snap then return end
+    local e,msg,target=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1)
+    if not e then notify(msg); return end
+    if commit(e) then
+      Field.reset(field); field_cache={map=snap.map,id=target.id,target=target,wall=os.time()}
+      if C.experimental_field_navigation then
+        if Game.field_route(snap.map,target.id) then notify('Игровой маршрут к ориентиру установлен') else log('Existing route or unavailable navigation; not overridden') end
+      end
+    end
+  end,true)
+  key('F3',function()
+    local c=clock(); if c and identity then local e=Field.cancel(Field.active(s,c),c,store.count+1); if e then commit(e); Field.reset(field) end end
+  end,true)
+end
 key('F7',function() if identity then local c=clock(); if c then notify(School.status(s,c)) end end end,true)
 if C.experimental_conversation_actions then
   key('F6',function()
@@ -193,7 +233,7 @@ key('F11',function()
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
   store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); cast_debounce={}
-  last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight)
+  last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
 end,true)
 local registered={}

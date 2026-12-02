@@ -282,6 +282,55 @@ function G.nearby_stations(log)
     log(string.format('STATION bed=%s distance=%.1fm mesh=%s x=%.1f y=%.1f z=%.1f %s',tostring(f.bed),math.sqrt(f.distance)/100,f.mesh or '?',f.v.x,f.v.y,f.v.z,f.name))
   end
 end
+local function landmark_data(o,map)
+  return safe(function()
+    if not valid(o) or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map or o:GetAvailable()~=true then return nil end
+    local id=G.item_id(o.LocationIdName)
+    if not id then return nil end
+    return {id=id,map=map,pos=pos(o),available=true}
+  end)
+end
+function G.landmarks(map)
+  local byid,duplicate={},{}
+  for _,o in ipairs(FindAllOf('FastTravelLocation') or {}) do
+    local l=landmark_data(o,map)
+    if l then
+      if byid[l.id] then duplicate[l.id]=true end
+      byid[l.id]=l
+    end
+  end
+  local list={}
+  for k,l in pairs(byid) do if not duplicate[k] then list[#list+1]=l end end
+  table.sort(list,function(a,b) return a.id<b.id end)
+  return list
+end
+function G.landmark(map,id)
+  local match=nil
+  for _,o in ipairs(FindAllOf('FastTravelLocation') or {}) do
+    local l=landmark_data(o,map)
+    if l and l.id==id then
+      if match then return nil end
+      match=l
+    end
+  end
+  return match
+end
+-- Explicitly requested route: do not replace a tracked mission or player's own waypoint.
+function G.field_route(map,id)
+  return safe(function()
+    local managers=FindAllOf('PathNavigationManager')
+    if not managers or #managers~=1 or not valid(managers[1]) or managers[1].PathTargetType~=0 then return false end
+    local target=nil
+    for _,o in ipairs(FindAllOf('FastTravelLocation') or {}) do
+      local l=landmark_data(o,map)
+      if l and l.id==id then if target then return false end; target=o end
+    end
+    if not valid(target) then return false end
+    local mgr=managers[1]
+    mgr:SetStaticPathTarget(target:K2_GetActorLocation())
+    return mgr.PathTargetType==1
+  end)==true
+end
 function G.diagnostic(c,cfg,log)
   local s=G.snapshot(c,cfg)
   if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))
