@@ -15,16 +15,21 @@ for subject,list in pairs(groups) do
 end
 function M.resolve(name) return lookup[M.normalize(name) or ''] end
 function M.assignment(c,l)
-  if l and (l[3]=='charms' or l[3]=='defence' or l[3]=='transfiguration') then
-    local key=c.day..':'..l[3]..':practice'
-    return {id='assignment:'..key,kind='assignment',day=c.day,minute=c.minute,subject=l[3],reason='practice'}
+  if not l then return nil end
+  local reason
+  if l[3]=='charms' or l[3]=='defence' or l[3]=='transfiguration' then reason='practice'
+  elseif l[3]=='potions' or l[3]=='herbology' then reason='craft' end
+  if reason then
+    local key=c.day..':'..l[3]..':'..reason
+    return {id='assignment:'..key,kind='assignment',day=c.day,minute=c.minute,subject=l[3],reason=reason}
   end
 end
 function M.completion(state,c,subject)
   local key=c.day..':'..subject
-  if state.assignments[key..':practice']~='open' then return nil end
+  local reason=(subject=='potions' or subject=='herbology') and 'craft' or 'practice'
+  if state.assignments[key..':'..reason]~='open' then return nil end
   local n=0 for _ in pairs(state.successful[key] or {}) do n=n+1 end
   if n<2 then return nil end
-  return {id='assignment_done:'..key..':practice',kind='assignment_done',day=c.day,minute=c.minute,subject=subject,reason='practice',amount=5}
+  return {id='assignment_done:'..key..':'..reason,kind='assignment_done',day=c.day,minute=c.minute,subject=subject,reason=reason,amount=5}
 end
 return M

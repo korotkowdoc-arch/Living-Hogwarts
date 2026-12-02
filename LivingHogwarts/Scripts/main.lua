@@ -6,6 +6,8 @@ local Store=require('lh_store')
 local Observe=require('lh_observe')
 local Game=require('lh_game')
 local Magic=require('lh_magic')
+local Activities=require('lh_activities')
+local work=Activities.new()
 local identity=nil
 local cast_debounce={}
 local store=Store.new(C.house)
@@ -33,7 +35,7 @@ end
 local function reset_session(reason)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
-  identity=nil; cast_debounce={}
+  identity=nil; cast_debounce={}; Activities.reset(work)
   Observe.reset(observer); last_clock=nil; actor=nil
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -49,8 +51,12 @@ local function commit(e)
   elseif e.kind=='encounter' then log('Observed encounter: '..e.npc)
   elseif e.kind=='interaction' then log('NPC interaction: '..e.npc)
   elseif e.kind=='spell' then log('Verified target effect: '..e.spell)
-  elseif e.kind=='assignment' then notify('Практическое задание: успешно воздействовать двумя разными чарами этой дисциплины до полуночи')
-  elseif e.kind=='assignment_done' then notify('Практическое задание выполнено: +3 балла факультету') end
+  elseif e.kind=='assignment' then
+    if e.reason=='craft' then notify('Практическое задание: получить два разных результата по предмету до полуночи')
+    else notify('Практическое задание: успешно воздействовать двумя разными чарами этой дисциплины до полуночи') end
+  elseif e.kind=='assignment_done' then notify('Практическое задание выполнено: +3 балла факультету')
+  elseif e.kind=='craft' then log('Verified craft: '..e.subject..' '..e.reason..' x'..e.amount)
+  elseif e.kind=='trade' then log('Verified vendor proceeds: '..e.reason..' +'..e.amount..' knuts') end
   return true
 end
 local errors=0
@@ -105,6 +111,10 @@ local function key(k,fn,modified)
   end) end
 end
 key('F10',status)
+key('F12',function()
+  if not identity then return end
+  notify(string.format('Мастерство: зельевар %d | травник %d | торговец %d',Core.career_rank(s,'potions'),Core.career_rank(s,'herbology'),Core.career_rank(s,'trade')))
+end,true)
 key('F9',function()
   local c=clock(); if c then Game.diagnostic(c,C,log) end
 end,true)
@@ -114,16 +124,17 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer)
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); cast_debounce={}
   last_clock=c
   notify('Профиль Living Hogwarts подключён вручную')
 end,true)
 local registered={}
-local function hook(path,fn)
+local function hook(path,fn,post)
   if registered[path] then return end
   local obj=StaticFindObject(path)
   if not valid(obj) then return end
-  local ok,err=pcall(RegisterHook,path,fn)
+  local ok,err
+  if post then ok,err=pcall(RegisterHook,path,fn,post) else ok,err=pcall(RegisterHook,path,fn) end
   if ok then registered[path]=true; log('observing '..path) else log('hook unavailable: '..tostring(err)) end
 end
 local function lifecycle()
@@ -154,7 +165,40 @@ local function spell_event(kind,obj)
     local done=Magic.completion(s,c,m.subject); if done then commit(done) end
   end
 end
+local function activity(e)
+  if not e or not identity or suspended then return end
+  local c=clock(); if not c then return end
+  if commit(Activities.event(e,c,store.count+1)) and e.subject then
+    local done=Magic.completion(s,c,e.subject); if done then commit(done) end
+  end
+end
 local function probes()
+  if C.observe_crafting then
+    hook('/Script/Phoenix.BrewingSite:CollectPotion',function(ctx,collector)
+      safe('potion before',function()
+        if identity and not suspended then Activities.potion_before(work,ctx:get(),collector:get(),Game) end
+      end)
+    end,function(ctx,collector,success,left)
+      safe('potion after',function()
+        activity(Activities.potion_after(work,ctx:get(),collector:get(),success:get(),left:get(),Game))
+      end)
+    end)
+    hook('/Script/Phoenix.HerbPlot:HarvestHerb',function(ctx,collector)
+      safe('herb before',function()
+        if identity and not suspended then Activities.herb_before(work,ctx:get(),collector:get(),Game) end
+      end)
+    end,function(ctx,collector)
+      safe('herb after',function()
+        activity(Activities.herb_after(work,ctx:get(),collector:get(),Game))
+      end)
+    end)
+  end
+  if C.observe_trade then
+    hook('/Script/Phoenix.InventoryManagerInterface:SellItemFromPlayerInventoryBP',function() end,
+      function(ctx,item,count,vendor,earned)
+        safe('trade after',function() activity(Activities.trade(vendor:get(),count:get(),earned:get(),Game)) end)
+      end)
+  end
   if C.observe_spell_start then
     hook('/Script/Phoenix.SpellTool:Start',function(ctx)
       safe('spell start',function() spell_event('practice',ctx:get()) end)

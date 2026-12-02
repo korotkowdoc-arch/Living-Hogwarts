@@ -8,6 +8,8 @@ return {
   observe_spell_effect=true,
   observe_interactions=true,
   practical_assignments=true,
+  observe_crafting=true,
+  observe_trade=true,
   observe_meals=false,
   -- Deliberate opt-in: one profile file per character/branch of saves.
   -- Leave nil for session-only mode; F11 explicitly binds after loading.

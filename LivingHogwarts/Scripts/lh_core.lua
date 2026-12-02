@@ -28,7 +28,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0}
 end
 function M.active(c)
   for _,l in ipairs(M.lessons[c.weekday] or {}) do if c.minute>=l[1] and c.minute<l[2] then return l end end
@@ -110,6 +110,20 @@ function M.apply(s,e)
     local k=e.day..':'..e.subject..':'..e.reason
     if s.assignments[k]~='open' then return false,'no open assignment' end
     s.assignments[k]='done'; add(s.xp,e.subject,e.amount); add(s.points,s.house,3)
+  elseif e.kind=='craft' then
+    if (e.subject~='potions' and e.subject~='herbology') or not validid(e.reason) or not bounded(e.amount,1,1000) then return false,'invalid craft' end
+    local k=e.subject..':'..e.reason
+    add(s.crafts,k,e.amount)
+    local day=e.day..':'..e.subject
+    local bonus=math.max(0,math.min(3,30-(s.career_daily[day] or 0)))
+    add(s.career_daily,day,bonus); add(s.xp,e.subject,bonus); add(s.career,e.subject,bonus)
+    s.successful[day]=s.successful[day] or {}; s.successful[day][e.reason]=true
+  elseif e.kind=='trade' then
+    if not validid(e.reason) or not bounded(e.amount,1,99999999) then return false,'invalid trade' end
+    add(s.trade,e.reason,e.amount); s.trade_count=s.trade_count+1
+    local day=e.day..':trade'
+    local bonus=math.max(0,math.min(2,20-(s.career_daily[day] or 0)))
+    add(s.career_daily,day,bonus); add(s.career,'trade',bonus)
   elseif e.kind=='reputation' then
     if not validid(e.reason) or not bounded(e.amount,-20,20) then return false,'invalid reputation' end
     s.reputation[e.reason]=clamp((s.reputation[e.reason] or 0)+e.amount,-100,100)
@@ -142,4 +156,5 @@ function M.apply(s,e)
   return true
 end
 function M.level(s,subject) return math.floor(math.sqrt((s.xp[subject] or 0)/5))+1 end
+function M.career_rank(s,id) return math.floor(math.sqrt((s.career[id] or 0)/10))+1 end
 return M
