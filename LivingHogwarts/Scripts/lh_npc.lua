@@ -16,7 +16,7 @@ function N.update(n,s,rows)
   for k,v in pairs(counts) do if v~=1 then n.list[k]=nil end end
 end
 function N.fresh(n,s)
-  return s and n.map==s.map and n.stamp and s.clock.stamp>=n.stamp and s.clock.stamp-n.stamp<=10 and s.wall>=n.wall and s.wall-n.wall<=15
+  return s and s.clock and type(s.wall)=='number' and n.map==s.map and n.stamp and s.clock.stamp>=n.stamp and s.clock.stamp-n.stamp<=10 and s.wall>=n.wall and s.wall-n.wall<=15
 end
 function N.status(v)
   if v.combat==true then return 'в бою' end
@@ -57,21 +57,29 @@ function N.apply(state,e)
     state.meetings[key]={npc=e.npc,day=e.day,start=e.score,finish=e.amount,status='planned'}
   elseif e.kind=='meet_done' then
     local t=state.meetings[key]
-    if not t or t.status~='planned' or type(e.minute)~='number' or e.minute<t.start or e.minute>t.finish or not t.evidence or t.evidence~=e.reason then return false,'no matching dialogue evidence' end
+    if not t or t.status~='planned' or type(e.minute)~='number' or e.minute<t.start or e.minute>t.finish or not t.evidence_by_id or not t.evidence_by_id[e.reason] or e.minute<t.evidence_by_id[e.reason].minute then return false,'no matching meeting evidence' end
     t.status='done'
   else return false,'unknown meeting' end
   return true
 end
 function N.track(state,e)
-  if e.kind~='dialogue' or type(e.minute)~='number' then return end
+  local shared={study=true,meal=true,walk=true,adventure=true,relax=true}
+  if not (e.kind=='dialogue' or (e.kind=='social' and shared[e.activity]) or (e.kind=='field_done' and e.activity=='companion')) or not id(e.npc) or type(e.minute)~='number' then return end
   local t=state.meetings[e.day..':'..e.npc]
-  if t and t.status=='planned' and e.minute>=t.start and e.minute<=t.finish then t.evidence=e.id end
+  if t and t.status=='planned' and e.minute>=t.start and e.minute<=t.finish then
+    t.evidence_by_id=t.evidence_by_id or {}
+    t.evidence_by_id[e.id]={minute=e.minute,kind=e.kind}
+    t.evidence=e.id
+  end
 end
 function N.completions(state,c)
   local out={}
   for _,t in pairs(state.meetings) do
-    if t.day==c.day and t.status=='planned' and t.evidence and c.minute>=t.start and c.minute<=t.finish then
-      out[#out+1]={id='meet_done:'..t.day..':'..t.npc,kind='meet_done',day=c.day,minute=c.minute,npc=t.npc,reason=t.evidence}
+    if t.day==c.day and t.status=='planned' and t.evidence and t.evidence_by_id then
+      local proof=t.evidence_by_id[t.evidence]
+      if proof and c.minute>=proof.minute then
+        out[#out+1]={id='meet_done:'..t.day..':'..t.npc,kind='meet_done',day=c.day,minute=math.min(c.minute,t.finish),npc=t.npc,reason=t.evidence}
+      end
     end
   end
   return out

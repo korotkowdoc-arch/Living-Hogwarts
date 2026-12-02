@@ -617,8 +617,8 @@ function G.station_context(p,s)
     if not valid(sc) then return nil end
     local owner=sc:GetOwner()
     if not valid(owner) or owner:GetFullName():match(' (%S+)%.PersistentLevel%.')~=s.map then return nil end
-    local prop=sc:GetPropType()
-    local kind=({[4]='library',[5]='library',[54]='library',[60]='library',[23]='dining',[24]='dining',[25]='dining',[18]='dining',[61]='dining',[62]='dining',[1]='lounge',[2]='lounge',[7]='lounge',[8]='lounge',[11]='lounge',[12]='lounge',[13]='lounge',[14]='lounge',[19]='lounge',[20]='lounge',[26]='lounge',[31]='lounge',[44]='lounge',[45]='lounge'})[prop]
+    local kinds={[4]='library',[5]='library',[54]='library',[60]='library',[23]='dining',[24]='dining',[25]='dining',[18]='dining',[61]='dining',[62]='dining',[1]='lounge',[2]='lounge',[7]='lounge',[8]='lounge',[11]='lounge',[12]='lounge',[13]='lounge',[14]='lounge',[19]='lounge',[20]='lounge',[26]='lounge',[31]='lounge',[44]='lounge',[45]='lounge'}
+    local kind=kinds[sc:GetPropType()]
     if not kind then return nil end
     local out={key=sc:GetFullName(),kind=kind}
     if s.companion then
@@ -634,7 +634,14 @@ function G.station_context(p,s)
               if valid(se) then other=current_station(se) end
             end
           end
-          if valid(other) and other:GetFullName()==out.key then out.partner=s.companion.id end
+          if valid(other) then
+            local st=npc:GetCharacterStateInfo()
+            local other_owner=other:GetOwner()
+            local a,b=pos(p),pos(npc)
+            if valid(st) and st:IsAsleep()==false and valid(other_owner) and other_owner:GetFullName()==owner:GetFullName() and kinds[other:GetPropType()]==kind and a and b and (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2<=350^2 then
+              out.partner=s.companion.id; out.partner_key=other:GetFullName()
+            end
+          end
         end
       end
     end

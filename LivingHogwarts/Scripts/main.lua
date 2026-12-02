@@ -179,7 +179,7 @@ local function tick()
     else Flight.reset(flight) end
     if C.observe_stations and identity and not suspended then
       for _,e in ipairs(StationLife.sample(station_life,snap)) do commit(e) end
-    else StationLife.reset(station_life); Input.reset(guide_input) end
+    else StationLife.reset(station_life) end
     if C.observe_life and identity and not suspended then
       for _,e in ipairs(Life.sample(life,snap)) do commit(e) end
       if C.shared_practice then Shared.sample(shared,snap) else Shared.reset(shared) end

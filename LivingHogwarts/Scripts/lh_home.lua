@@ -18,11 +18,11 @@ end
 function H.poll(h,c,s,wall)
   local p=h.pending
   if not p then return nil end
-  if not c or not s or s.actor~=p.player or s.map~=p.map or c.stamp<p.start or wall<p.wall then H.reset(h); return nil end
+  if not c or not s or s.actor~=p.player or s.map~=p.map or c.stamp<p.start or wall<p.wall or wall-p.wall>30 then H.reset(h); return nil end
   if c.stamp>=p.target and c.stamp<=p.target+10 then
     H.reset(h)
     return {id='home_wait:'..c.day,kind='home_wait',day=c.day,minute=c.minute,amount=p.target-p.start,reason='morning'}
   end
-  if c.stamp>p.target+10 or wall-p.wall>30 then H.reset(h) end
+  if c.stamp>p.target+10 then H.reset(h) end
 end
 return H

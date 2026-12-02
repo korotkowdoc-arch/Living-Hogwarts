@@ -5,7 +5,7 @@ local function near(a,b,limit)
   return (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2<=limit^2
 end
 function L.new() return {} end
-function L.reset(l) l.previous=nil; l.minutes=0; l.seconds=0; l.partner=nil; l.shared_minutes=0; l.shared_seconds=0 end
+function L.reset(l) l.previous=nil; l.minutes=0; l.seconds=0; l.partner=nil; l.partner_key=nil; l.shared_minutes=0; l.shared_seconds=0 end
 local function eligible(s)
   return s and s.clock and s.station and s.station.key and s.station.kind and s.combat==false and s.travel=='foot' and s.asleep==false
 end
@@ -25,8 +25,9 @@ function L.sample(l,s)
     l.minutes=0; l.seconds=0
   end
   local partner=s.station.partner
-  if not partner or partner~=p.station.partner or partner~=l.partner then
-    l.partner=partner; l.shared_minutes=0; l.shared_seconds=0; return out
+  local partner_key=s.station.partner_key
+  if not partner or not partner_key or partner~=p.station.partner or partner_key~=p.station.partner_key or partner~=l.partner or partner_key~=l.partner_key then
+    l.partner=partner; l.partner_key=partner_key; l.shared_minutes=0; l.shared_seconds=0; return out
   end
   l.shared_minutes=(l.shared_minutes or 0)+dt; l.shared_seconds=(l.shared_seconds or 0)+wall
   if l.shared_minutes>=5 and l.shared_seconds>=20 then
