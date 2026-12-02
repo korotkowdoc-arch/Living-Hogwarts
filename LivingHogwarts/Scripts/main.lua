@@ -40,6 +40,8 @@ local world=World.new()
 local dialogue=Dialogue.new()
 local StationLife=require('lh_station_life')
 local Furniture=require('lh_furniture')
+local Greetings=require('lh_greetings')
+local greetings=Greetings.new()
 local furniture=Furniture.new()
 local Terms=require('lh_terms')
 local Input=require('lh_input')
@@ -80,7 +82,7 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Furniture.reset(furniture); Input.reset(guide_input)
+  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -103,6 +105,7 @@ local function commit(e)
   elseif e.kind=='assignment_done' or e.kind=='assignment_done_v2' then notify('Практическое задание выполнено: +3 балла факультету')
   elseif e.kind=='craft' then log('Verified craft: '..e.subject..' '..e.reason..' x'..e.amount)
   elseif e.kind=='trade' then log('Verified vendor proceeds: '..e.reason..' +'..e.amount..' knuts')
+  elseif e.kind=='expense' then log('Verified purchase debit: '..e.reason..' -'..e.amount)
   elseif e.kind=='purchase' or e.kind=='forage' then log('Verified '..e.kind..': '..e.reason..' x'..e.amount)
   elseif e.kind=='contract_done' then notify('Рабочее задание выполнено: '..Contracts.specs[e.subject].label)
   elseif e.kind=='beast_care' then log('Verified creature care: '..e.npc..' '..e.reason)
@@ -278,7 +281,7 @@ local function open_guide()
   if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
   local snap=Game.snapshot(c,C)
   if C.npc_life and snap and not NPC.fresh(people,snap) then NPC.update(people,snap,Game.nearby_npcs(snap,s.relationships,C)) end
-  local p,i=Guide.next(s,c,identity,C,guide_index,C.npc_life and NPC.lines(people,snap,C) or nil)
+  local p,i=Guide.next(s,c,identity,C,guide_index,C.npc_life and NPC.lines(people,snap,C) or nil,Game.wallet(C))
   local result=C.native_guide and Game.show_guide(p.title,p.body) or 'unavailable'
   if result=='busy' then return end
   guide_index=i
@@ -345,6 +348,14 @@ key('F7',function()
   elseif C.academic_programme then for _,line in ipairs(Terms.lines(s,c)) do log(line) end; notify('Учебная программа — в дневнике Ctrl+F4')
   else notify(School.status(s,c)) end
 end,true)
+if C.experimental_npc_greetings then
+  key('F6',function()
+    local c=clock(); local current=Game.identity()
+    if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+    local _,msg=Greetings.request(greetings,c,life.recent,C.greeting_npcs,os.time(),Game.greet_npc)
+    notify(msg)
+  end)
+end
 if C.experimental_conversation_actions or C.experimental_dialogue_assets then
   key('F6',function()
     local c=clock(); local current=Game.identity(); local r=life.recent
@@ -380,7 +391,7 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Furniture.reset(furniture); Input.reset(guide_input); cast_debounce={}
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}
   guide_index=0; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
@@ -528,9 +539,13 @@ local function probes()
     local function read(character,item,delta,reason,holder,variation,unique,stolen)
       if not identity or suspended or restart_pending then return nil end
       local r=reason:get(); local n=delta:get()
-      local kind=r==22 and 'purchase' or r==21 and 'forage' or nil
-      if not kind or type(n)~='number' or n<=0 or unique:get()~=false or stolen:get()~=false then return nil end
-      return {kind=kind,view=Game.inventory_view(character:get(),item:get(),holder:get(),variation:get(),false),quantity=n,clock=clock()}
+      if type(n)~='number' or n==0 or unique:get()~=false or stolen:get()~=false then return nil end
+      local view=Game.inventory_view(character:get(),item:get(),holder:get(),variation:get(),false)
+      local match=Game.currency_matches(C,item:get(),holder:get(),variation:get())
+      local kind
+      if n<0 and r==22 then kind=match and 'expense' or (C.diagnostics and 'debit_probe' or nil)
+      elseif n>0 and not match then kind=r==22 and 'purchase' or r==21 and 'forage' or nil end
+      return {kind=kind or 'ignored',view=view,quantity=math.abs(n),clock=clock()}
     end
     hook('/Script/Phoenix.InventoryManagerInterface:AdjustCount',
       function(ctx,character,item,delta,reason,holder,variation,suppress,special,other,unique,stolen,keep)
@@ -540,7 +555,9 @@ local function probes()
       function(ctx,character,item,delta,reason,holder,variation,suppress,special,other,unique,stolen,keep)
         local v=safe('inventory post read',function() return read(character,item,delta,reason,holder,variation,unique,stolen) end)
         local e=Economy.after(economy,v and v.kind or 'ignored',v and v.view,v and v.clock,v and v.quantity,v and v.kind)
-        if e then activity(e) end
+        if e and e.kind=='debit_probe' then
+          log('Purchase debit candidate: item='..e.reason..' holder='..tostring(e.holder)..' variation='..tostring(e.variation)..' delta='..e.amount)
+        elseif e then activity(e) end
       end)
   end
   if C.observe_spell_start then

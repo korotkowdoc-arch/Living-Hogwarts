@@ -450,7 +450,21 @@ function G.inventory_view(character,item,holder,variation,stolen)
     if not valid(lib) then return nil end
     local count=lib:GetCount(character,item,0,stolen and 1 or 2,holder,variation)
     if type(count)~='number' or count~=math.floor(count) or count<0 then return nil end
-    return {key=who..'|'..id..'|'..h..'|'..v..'|'..tostring(stolen),item=id,count=count}
+    return {key=who..'|'..id..'|'..h..'|'..v..'|'..tostring(stolen),item=id,count=count,holder=h,variation=v}
+  end)
+end
+function G.currency_matches(cfg,item,holder,variation)
+  local c=cfg.currency
+  return type(c)=='table' and type(c.item)=='string' and type(c.holder)=='string' and type(c.variation)=='string' and
+    G.item_id(item)==c.item:lower() and G.text(holder)==c.holder and G.text(variation)==c.variation
+end
+function G.wallet(cfg)
+  return safe(function()
+    local c=cfg.currency
+    local p=G.player()
+    if type(c)~='table' or not valid(p) or not G.currency_matches(cfg,FName(c.item),FName(c.holder),FName(c.variation)) then return nil end
+    local v=G.inventory_view(p:GetCharacterID(),FName(c.item),FName(c.holder),FName(c.variation),false)
+    return v and v.count or nil
   end)
 end
 function G.sale_view(item)
@@ -524,6 +538,36 @@ function G.nearby_npcs(s,known,cfg)
     if row then rows[#rows+1]=row end
   end
   return rows
+end
+function G.greet_npc(id)
+  return safe(function()
+    local player=free_player(true)
+    if not player then return false end
+    local map=player:GetFullName():match(' (%S+)%.PersistentLevel%.')
+    if not map then return false end
+    local pp=pos(player)
+    local target=nil
+    for _,npc in ipairs(FindAllOf('Biped_Character') or {}) do
+      if G.npc_id(npc)==id and npc:GetFullName():match(' (%S+)%.PersistentLevel%.')==map then
+        if target then return false end
+        target=npc
+      end
+    end
+    if not valid(target) or target:IsDead()~=false or target:InCombatMode()~=false then return false end
+    local st=target:GetCharacterStateInfo()
+    if not valid(st) or st:IsAsleep()~=false then return false end
+    local p=pos(target)
+    if (p.x-pp.x)^2+(p.y-pp.y)^2+(p.z-pp.z)^2>300^2 then return false end
+    local managers=FindAllOf('PopulationManager') or {}
+    if #managers~=1 or not valid(managers[1]) then return false end
+    local se=managers[1]:GetScheduledEntityFromActor(target,false)
+    if not valid(se) or se:IsEnabled()~=true or se:CurrentlyInFlesh()~=true or se:GetFlesh():GetFullName()~=target:GetFullName() or se:IsInTransit()~=false or se:IsInPlayerInteraction()~=false or se:IsWaitingForStation()~=false then return false end
+    local reason=se:GetSocialReasoning()
+    if not valid(reason) or not valid(reason:GetReasonerPawn()) or reason:GetReasonerPawn():GetFullName()~=target:GetFullName() then return false end
+    local ui=FindFirstOf('UIManager')
+    if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false then return false end
+    return reason:TriggerSoloAction(84,18,player)==true
+  end)==true
 end
 function G.astronomy_context(telescope)
   return safe(function()

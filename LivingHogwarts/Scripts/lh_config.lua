@@ -16,6 +16,9 @@ return {
   npc_life=true,
   observe_world_events=true,
   observe_stations=true, -- actual native station membership, optional compatibility with furniture mods
+  experimental_npc_greetings=false, -- F6: native greeting requests, opt-in
+  greeting_npcs={}, -- exact lower-case character IDs -> true
+  currency=nil, -- verified exact {item=...,holder=...,variation=...}; read-only
   experimental_furniture=false, -- F3, exact station allowlist, separate test save
   furniture_actions={}, -- full Station name -> {kind='seat',action=146}; own bed: kind='bed',action=143
   experimental_home_wait=false, -- F2 at own bed, native time wait only; separate test save

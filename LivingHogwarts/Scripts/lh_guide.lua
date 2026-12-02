@@ -14,7 +14,7 @@ local function count(t) local n=0 for _ in pairs(t or {}) do n=n+1 end return n 
 local function time(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
 local function label(cfg,id) return (cfg.npc_labels or {})[id] or id end
 local function page(title,lines) return {title=title,body=table.concat(lines,'\n')} end
-function G.pages(s,c,identity,cfg,npc_lines)
+function G.pages(s,c,identity,cfg,npc_lines,wallet)
   local pages={}
   local l=Core.active(c); local next_l,offset=Core.next_lesson(c)
   local today={c.date..'   '..time(c.minute),identity.name,'Баллы факультета: '..s.points[s.house],
@@ -81,7 +81,14 @@ function G.pages(s,c,identity,cfg,npc_lines)
   ledger[#ledger+1]='Выручка за всё время: '..total
   table.sort(vendors,function(a,b) if a.amount~=b.amount then return a.amount>b.amount end return a.id<b.id end)
   for i=1,math.min(5,#vendors) do ledger[#ledger+1]=vendors[i].id..': '..vendors[i].amount end
-  ledger[#ledger+1]='Суммы по игровым событиям продажи; не баланс кошелька и не чистая прибыль.'
+  local currency=type(cfg.currency)=='table' and cfg.currency.item
+  if type(currency)=='string' then
+    currency=currency:lower()
+    ledger[#ledger+1]='Списания при покупках сегодня: '..((s.expense_daily[currency] or {})[c.day] or 0)
+    ledger[#ledger+1]='Списания при покупках всего: '..(s.expenses[currency] or 0)
+    ledger[#ledger+1]='Текущий остаток указанного предмета: '..(wallet~=nil and tostring(wallet) or 'недоступен')
+  end
+  ledger[#ledger+1]='Выручка из событий продажи; списания и остаток из указанного предмета. Не чистая прибыль.'
   pages[#pages+1]=page('Торговый журнал',ledger)
   local field={}
   if t then
@@ -102,8 +109,8 @@ function G.pages(s,c,identity,cfg,npc_lines)
   end
   return pages
 end
-function G.next(s,c,identity,cfg,index,npc_lines)
-  local pages=G.pages(s,c,identity,cfg,npc_lines)
+function G.next(s,c,identity,cfg,index,npc_lines,wallet)
+  local pages=G.pages(s,c,identity,cfg,npc_lines,wallet)
   local i=(index or 0)%#pages+1
   local p=pages[i]
   local hint='Закрой окно; Ctrl+F4 — следующая страница.'
