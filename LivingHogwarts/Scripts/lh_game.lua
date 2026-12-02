@@ -13,12 +13,12 @@ function G.controlled()
     local pawn=pc.Pawn
     local playerclass=StaticFindObject('/Script/Phoenix.Biped_Player')
     if not valid(playerclass) then return nil end
-    if pawn:IsA(playerclass) then return {player=pawn,pawn=pawn,travel='foot'} end
+    if pawn:IsA(playerclass) then return {player=pawn,pawn=pawn,controller=pc,travel='foot'} end
     local broomclass=StaticFindObject('/Script/Phoenix.FlyingBroom')
     if not valid(broomclass) or not pawn:IsA(broomclass) then return nil end
     local rider=pawn.MountedCharacter
     if not valid(rider) or not rider:IsA(playerclass) then return nil end
-    return {player=rider,pawn=pawn,travel='broom'}
+    return {player=rider,pawn=pawn,controller=pc,travel='broom'}
   end)
 end
 function G.player()
@@ -329,6 +329,96 @@ function G.field_route(map,id)
     local mgr=managers[1]
     mgr:SetStaticPathTarget(target:K2_GetActorLocation())
     return mgr.PathTargetType==1
+  end)==true
+end
+-- Common guard for explicit, non-combat native interactions.
+local function free_player(stationary)
+  local ctl=G.controlled()
+  if not ctl or ctl.travel~='foot' then return nil end
+  local p=ctl.player
+  if p:IsDead()~=false or p:InCombatMode()~=false or p:GetIsOnAMountOrInTransition()~=false or p.CharacterMovement.MovementMode~=1 then return nil end
+  if ctl.controller:IsMoveInputIgnored()~=false then return nil end
+  local st=p:GetCharacterStateInfo()
+  if not valid(st) or st:IsAsleep()~=false then return nil end
+  local cc=p.ConversationComponent
+  if not valid(cc) then return nil end
+  local cur=cc:GetCurrentConversation()
+  if valid(cur) and valid(cur.CurrentConversation) then return nil end
+  if stationary then
+    local v=p:GetVelocity()
+    if v.X^2+v.Y^2+v.Z^2>25^2 then return nil end
+  end
+  return p
+end
+local guide_popup=nil
+function G.reset_guide() guide_popup=nil end
+function G.show_guide(title,body)
+  return safe(function()
+    if valid(guide_popup) and guide_popup.bPopupClosedEventSent~=true then return 'busy' end
+    guide_popup=nil
+    if not free_player(false) then return 'unsafe' end
+    local ui=FindFirstOf('UIManager')
+    if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or ui:IsPopupReady()~=true then return 'unsafe' end
+    local popup=ui:ShowOkPopup(title,body,true,true,nil,0,true,0)
+    if not valid(popup) then return 'unavailable' end
+    guide_popup=popup
+    return 'shown'
+  end) or 'unavailable'
+end
+local function meal_station(p,cfg)
+  local pp=pos(p); local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
+  if not map then return nil end
+  local best,bestd
+  for _,o in ipairs(FindAllOf('Station') or {}) do
+    safe(function()
+      if not valid(o) or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return end
+      local sc=o:GetStationComponent()
+      if not valid(sc) or sc:IsStationActive()~=true then return end
+      local kind=(cfg.food_stations or {})[o:GetFullName()]
+      local prop=sc:GetPropType()
+      if not kind then kind=(cfg.food_station_types or {})[prop] end
+      if kind~='small' and kind~='large' then return end
+      local v=pos(o)
+      local d=(pp.x-v.x)^2+(pp.y-v.y)^2+(pp.z-v.z)^2
+      -- A table can be long: use a real station connection when exposed.
+      local connection=safe(function()
+        local index=sc:GetClosestConnection(p)
+        if type(index)~='number' or index<0 or index>=sc:GetNumConnections() then return nil end
+        local tr=sc:GetConnectionStartTransform(index)
+        local at=tr.Translation
+        return (pp.x-at.X)^2+(pp.y-at.Y)^2+(pp.z-at.Z)^2
+      end)
+      if type(connection)=='number' and connection==connection then d=math.min(d,connection) end
+      if d<=250^2 and (not bestd or d<bestd) then bestd=d; best={kind=kind,name=o:GetFullName()} end
+    end)
+  end
+  return best
+end
+function G.food_station(cfg)
+  return safe(function()
+    local p=free_player(true)
+    if p then return meal_station(p,cfg) end
+  end)
+end
+function G.start_meal(cfg,selected)
+  return safe(function()
+    local p=free_player(true)
+    if not p or not selected then return false end
+    local current=meal_station(p,cfg)
+    if not current or current.kind~=selected.kind or current.name~=selected.name then return false end
+    local comp=p.AblAbilityComponent
+    if not valid(comp) or comp:IsPlayingAbility()~=false then return false end
+    local suffix=current.kind=='large' and 'Large' or 'Small'
+    local name='ABL_EatFood'..suffix
+    local cls=StaticFindObject('/Game/Pawn/Student/Abilities/Interactions/PartialBody/'..name..'.'..name..'_C')
+    local lib=StaticFindObject('/Script/AbleCore.Default__AblAbilityBlueprintLibrary')
+    if not valid(cls) or not valid(lib) then return false end
+    local ability=lib:GetAbilityObjectFromClass(cls)
+    if not valid(ability) then return false end
+    local context=lib:CreateAbilityContext(ability,comp,p,p)
+    if not valid(context) or not G.same_player(context:GetSelfActor()) or comp:CanActivateAbility(context)~=10 then return false end
+    local result=comp:ActivateAbility(context)
+    return result==10 or result==7
   end)==true
 end
 function G.diagnostic(c,cfg,log)

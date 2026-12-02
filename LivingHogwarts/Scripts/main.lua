@@ -22,6 +22,8 @@ local Flight=require('lh_flight')
 local flight=Flight.new()
 local Field=require('lh_field')
 local field=Field.new()
+local Guide=require('lh_guide')
+local guide_index=0
 local field_cache={map=nil,id=nil,target=nil,wall=0}
 local last_snapshot=nil
 local restart_pending=false
@@ -53,6 +55,7 @@ end
 local function reset_session(reason)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
+  guide_index=0; Game.reset_guide()
   identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
@@ -179,6 +182,15 @@ local function key(k,fn,modified)
   end) end
 end
 key('F10',status)
+key('F4',function()
+  local c=clock(); local current=Game.identity()
+  if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+  local p,i=Guide.next(s,c,identity,C,guide_index)
+  local result=C.native_guide and Game.show_guide(p.title,p.body) or 'unavailable'
+  if result=='busy' then return end
+  guide_index=i
+  if result~='shown' then log(p.title..'\\n'..p.body); notify(p.title..' | Полная страница в UE4SS.log') end
+end,true)
 if C.field_trips then
   key('F5',function()
     local c=clock(); local current=Game.identity()
@@ -233,6 +245,7 @@ key('F11',function()
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
   store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); cast_debounce={}
+  guide_index=0; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
 end,true)
@@ -394,6 +407,21 @@ local function probes()
       end)
     end
   end
+end
+if C.experimental_meal_actions and C.observe_meals then
+  key('F2',function()
+    local c=clock(); local current=Game.identity()
+    if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+    local selected=Game.food_station(C)
+    if not selected then notify('Подойди к доступному столу Большого зала и остановись'); return end
+    local name='ABL_EatFood'..(selected.kind=='large' and 'Large' or 'Small')
+    local base='/Game/Pawn/Student/Abilities/Interactions/PartialBody/'..name..'.'..name..'_C:'
+    if not registered[base..'OnAbilityStart'] or not registered[base..'OnAbilityEnd'] or not registered[base..'OnAbilityInterrupt'] then
+      notify('Игровая способность еды ещё не доступна'); return
+    end
+    if Game.start_meal(C,selected) then log('Native meal ability activation requested; waiting for completion observer')
+    else notify('Сейчас игровая анимация еды недоступна') end
+  end,true)
 end
 local ticks=0
 LoopAsync(math.max(1000,C.interval_ms),function()

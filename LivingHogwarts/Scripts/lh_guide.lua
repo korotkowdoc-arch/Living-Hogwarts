@@ -1,0 +1,85 @@
+-- Read-only pages rendered by the native Phoenix popup, not a separate overlay.
+local Core=require('lh_core')
+local School=require('lh_school')
+local Life=require('lh_life')
+local Field=require('lh_field')
+local G={}
+local subjects={{'charms','Заклинания'},{'defence','Защита'},{'transfiguration','Трансфигурация'},{'potions','Зельеварение'},{'herbology','Травология'},{'beasts','Уход за существами'},{'astronomy','Астрономия'}}
+local careers={{'potions','Зельевар'},{'herbology','Травник'},{'beasts','Смотритель существ'},{'trade','Торговец'},{'explorer','Исследователь'},{'flight','Полёты'}}
+local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт'}
+local function count(t) local n=0 for _ in pairs(t or {}) do n=n+1 end return n end
+local function time(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
+local function label(cfg,id) return (cfg.npc_labels or {})[id] or id end
+local function page(title,lines) return {title=title,body=table.concat(lines,'\n')} end
+function G.pages(s,c,identity,cfg)
+  local pages={}
+  local l=Core.active(c); local next_l,offset=Core.next_lesson(c)
+  local today={c.date..'   '..time(c.minute),identity.name,'Баллы факультета: '..s.points[s.house],
+    l and ('Сейчас: '..l[4]) or ('Сейчас: '..Life.period(c)),
+    next_l and ('Следующее: '..next_l[4]..' '..time(next_l[1])..' (+ '..offset..' дн.)') or 'Занятий нет'}
+  local meal=0
+  for _,p in ipairs({'breakfast','lunch','dinner','snack'}) do meal=meal+(s.meal_periods[c.day..':'..p] or 0) end
+  today[#today+1]='Отмеченные приёмы пищи: '..meal
+  today[#today+1]='Отдых: '..(s.routine[c.day..':rest'] and 'зафиксирован' or 'не зафиксирован')
+  local t=Field.active(s,c)
+  today[#today+1]=t and ('Поручение: '..t.target) or 'Полевых поручений нет'
+  pages[#pages+1]=page('Школьный дневник',today)
+  local lesson={}
+  for _,sub in ipairs(subjects) do
+    local q=School.exam_status(s,sub[1])
+    local prefix=c.day..':'..sub[1]..':'
+    local current=''
+    for k,v in pairs(s.assignments) do
+      if k:sub(1,#prefix)==prefix then current=v=='done' and ' | зачтено' or ' | открыто' end
+    end
+    lesson[#lesson+1]=sub[2]..': XP '..q.xp..', уровень '..Core.level(s,sub[1])..current
+    if sub[1]~='astronomy' then lesson[#lesson+1]='  Квалификация '..q.tier..'/3, практикумы '..q.days..'/'..math.min(9,q.required_days) end
+  end
+  pages[#pages+1]=page('Учёба и мастерство',lesson)
+  local relations={}
+  for id,r in pairs(s.relationships) do
+    local last=r.memory[#r.memory]
+    relations[#relations+1]={id=id,r=r,day=last and last.day or 0}
+  end
+  table.sort(relations,function(a,b)
+    if a.day~=b.day then return a.day>b.day end
+    if a.r.trust~=b.r.trust then return a.r.trust>b.r.trust end
+    return a.id<b.id
+  end)
+  if #relations==0 then pages[#pages+1]=page('Знакомые и друзья',{'Пока нет подтверждённых взаимодействий.'}) end
+  for i=1,#relations,4 do
+    local lines={}
+    for j=i,math.min(i+3,#relations) do
+      local a=relations[j]; local r=a.r; local last=r.memory[#r.memory]
+      local rank=r.trust>=25 and 'близкий друг' or r.trust>=10 and 'друг' or r.trust>=2 and 'знакомый' or 'встречались'
+      lines[#lines+1]=label(cfg,a.id)..' — '..rank..' ('..r.trust..')'
+      lines[#lines+1]=last and ('  Последнее: '..(names[last.activity] or last.activity)) or '  Нет событий'
+    end
+    pages[#pages+1]=page('Знакомые и друзья',lines)
+  end
+  local work={}
+  for _,x in ipairs(careers) do work[#work+1]=x[2]..': ранг '..Core.career_rank(s,x[1])..' | XP '..(s.career[x[1]] or 0) end
+  work[#work+1]='Продажи: '..s.trade_count
+  work[#work+1]='Посещённые ориентиры: '..count(s.landmarks)
+  work[#work+1]='Полёты: '..s.flight.metres..' м'
+  pages[#pages+1]=page('Профессии и исследования',work)
+  local field={}
+  if t then
+    field[#field+1]='Цель: '..t.target
+    field[#field+1]='Начальная дистанция: '..t.distance..' м'
+    field[#field+1]=t.npc and ('Спутник: '..label(cfg,t.npc)) or 'Самостоятельное поручение'
+    field[#field+1]='Доберись пешком и побудь у ориентира.'
+  elseif s.field_daily[c.day] then field[#field+1]='Сегодняшнее поручение выполнено.'
+  else field[#field+1]='Нет активного поручения. Ctrl+F5 — взять.' end
+  field[#field+1]='Ctrl+F3 — отменить активное поручение.'
+  field[#field+1]='Все данные дневника относятся к Living Hogwarts.'
+  pages[#pages+1]=page('Полевые поручения',field)
+  return pages
+end
+function G.next(s,c,identity,cfg,index)
+  local pages=G.pages(s,c,identity,cfg)
+  local i=(index or 0)%#pages+1
+  local p=pages[i]
+  return {title=p.title..'  '..i..'/'..#pages,body=p.body..'\n\nЗакрой окно; Ctrl+F4 — следующая страница.'},i
+end
+return G
