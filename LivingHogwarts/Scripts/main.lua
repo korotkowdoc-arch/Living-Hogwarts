@@ -38,6 +38,8 @@ local Dialogue=require('lh_dialogue')
 local home=Home.new()
 local world=World.new()
 local dialogue=Dialogue.new()
+local StationLife=require('lh_station_life')
+local station_life=StationLife.new()
 local guide_index=0
 local field_cache={map=nil,id=nil,target=nil,wall=0}
 local last_snapshot=nil
@@ -72,7 +74,7 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue)
+  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -101,6 +103,9 @@ local function commit(e)
   elseif e.kind=='qualification' then notify('Получена квалификация Living Hogwarts: '..e.subject..' '..e.amount..'/3')
   elseif e.kind=='routine' then log('Observed rest interval')
   elseif e.kind=='dialogue' then log('Observed NPC choice: '..e.npc..' '..e.reason..' '..e.score)
+  elseif e.kind=='station_life' then log('Verified native station activity: '..e.reason)
+  elseif e.kind=='social' and e.activity=='relax' then notify('Совместный отдых: '..e.npc..' | доверие +2')
+  elseif e.kind=='social' and e.activity=='meal' then notify('Совместное время за столом: '..e.npc..' | доверие +1')
   elseif e.kind=='home_wait' then notify('Ожидание до утра завершено')
   elseif e.kind=='world_seen' then log('Witnessed native event completion: '..e.reason)
   elseif e.kind=='meet_plan' then notify('Личный план встречи: '..e.npc..' | дневник Ctrl+F4')
@@ -163,6 +168,9 @@ local function tick()
     if C.observe_flight and identity and not suspended then
       local e=Flight.sample(flight,snap,store.count+1); if e then commit(e) end
     else Flight.reset(flight) end
+    if C.observe_stations and identity and not suspended then
+      for _,e in ipairs(StationLife.sample(station_life,snap)) do commit(e) end
+    else StationLife.reset(station_life) end
     if C.observe_life and identity and not suspended then
       for _,e in ipairs(Life.sample(life,snap)) do commit(e) end
       if C.shared_practice then Shared.sample(shared,snap) else Shared.reset(shared) end
@@ -306,7 +314,7 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); cast_debounce={}
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); StationLife.reset(station_life); cast_debounce={}
   guide_index=0; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')

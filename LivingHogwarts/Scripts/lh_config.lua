@@ -14,6 +14,7 @@ return {
   daily_contracts=true,
   npc_life=true,
   observe_world_events=true,
+  observe_stations=true, -- actual native station membership, optional compatibility with furniture mods
   experimental_home_wait=false, -- F2 at own bed, native time wait only; separate test save
   experimental_dialogue_assets=false, -- Ctrl+F6; explicit loaded Creator Kit conversation asset
   dialogue_assets={}, -- NPC id -> {id='verified_conversation_id',path='/Game/...'}

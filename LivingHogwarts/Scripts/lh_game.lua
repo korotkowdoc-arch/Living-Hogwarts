@@ -103,6 +103,7 @@ function G.snapshot(c,cfg)
       return {id=id,pos=pos(npc)}
     end)
   end
+  if cfg.observe_stations then s.station=G.station_context(p,s) end
   return s
 end
 function G.text(v)
@@ -598,6 +599,45 @@ function G.current_dialogue()
     local state=p.ConversationComponent:GetCurrentConversation()
     if not valid(state) or not valid(state.CurrentConversation) then return {active=false} end
     return {active=true,asset=state.CurrentConversation:GetFullName()}
+  end)
+end
+-- Read native station membership; works only when the actual actor exposes this API.
+-- Do not infer use from distance alone or enable third-party map edits.
+local function current_station(o)
+  return safe(function()
+    if not valid(o) then return nil end
+    local sc=o:GetCurrentStation()
+    if valid(sc) and sc:IsStationActive()==true then return sc end
+  end)
+end
+function G.station_context(p,s)
+  return safe(function()
+    local sc=current_station(p)
+    if not valid(sc) then return nil end
+    local owner=sc:GetOwner()
+    if not valid(owner) or owner:GetFullName():match(' (%S+)%.PersistentLevel%.')~=s.map then return nil end
+    local prop=sc:GetPropType()
+    local kind=({[4]='library',[5]='library',[54]='library',[60]='library',[23]='dining',[24]='dining',[25]='dining',[18]='dining',[61]='dining',[62]='dining',[1]='lounge',[2]='lounge',[7]='lounge',[8]='lounge',[11]='lounge',[12]='lounge',[13]='lounge',[14]='lounge',[19]='lounge',[20]='lounge',[26]='lounge',[31]='lounge',[44]='lounge',[45]='lounge'})[prop]
+    if not kind then return nil end
+    local out={key=sc:GetFullName(),kind=kind}
+    if s.companion then
+      local mgr=companion_manager()
+      if valid(mgr) and mgr:HasPrimaryFollowingCompanion()==true then
+        local npc=mgr:GetPrimaryCompanionPawn()
+        if G.npc_id(npc)==s.companion.id and npc:InCombatMode()==false then
+          local other=current_station(npc)
+          if not valid(other) then
+            local pm=FindAllOf('PopulationManager') or {}
+            if #pm==1 and valid(pm[1]) then
+              local se=pm[1]:GetScheduledEntityFromActor(npc,false)
+              if valid(se) then other=current_station(se) end
+            end
+          end
+          if valid(other) and other:GetFullName()==out.key then out.partner=s.companion.id end
+        end
+      end
+    end
+    return out
   end)
 end
 function G.diagnostic(c,cfg,log)

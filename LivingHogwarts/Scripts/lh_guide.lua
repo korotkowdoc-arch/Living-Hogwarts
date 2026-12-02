@@ -8,7 +8,7 @@ local Contracts=require('lh_contracts')
 local NPC=require('lh_npc')
 local subjects={{'charms','Заклинания'},{'defence','Защита'},{'transfiguration','Трансфигурация'},{'potions','Зельеварение'},{'herbology','Травология'},{'beasts','Уход за существами'},{'astronomy','Астрономия'}}
 local careers={{'potions','Зельевар'},{'herbology','Травник'},{'beasts','Смотритель существ'},{'trade','Торговец'},{'forage','Сборщик'},{'explorer','Исследователь'},{'flight','Полёты'}}
-local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт',meeting='Запланированная встреча'}
+local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт',meeting='Запланированная встреча',relax='Совместный отдых'}
 local function count(t) local n=0 for _ in pairs(t or {}) do n=n+1 end return n end
 local function time(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
 local function label(cfg,id) return (cfg.npc_labels or {})[id] or id end
@@ -24,6 +24,9 @@ function G.pages(s,c,identity,cfg,npc_lines)
   today[#today+1]='Отмеченные приёмы пищи: '..meal
   today[#today+1]='Отдых: '..(s.routine[c.day..':rest'] and 'зафиксирован' or 'не зафиксирован')
   if s.home_waits[c.day] then today[#today+1]='Ожидание до утра: '..s.home_waits[c.day]..' мин (не сон)' end
+  for _,kind in ipairs({{'library','Учёба за столом/у полки'},{'dining','Время у обеденной станции'},{'lounge','Отдых на мебели'}}) do
+    if s.station_days[c.day..':'..kind[1]] then today[#today+1]=kind[2]..': отмечено' end
+  end
   local t=Field.active(s,c)
   today[#today+1]=t and ('Поручение: '..t.target) or 'Полевых поручений нет'
   pages[#pages+1]=page('Школьный дневник',today)
