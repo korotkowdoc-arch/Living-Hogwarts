@@ -2,7 +2,7 @@
 local M = {}
 local function clamp(n,a,b) return math.max(a,math.min(b,n)) end
 local function validid(s) return type(s)=='string' and #s<=100 and s:match('^[%w_:%-%.]+$')~=nil end
-local function integer(x) return type(x)=='number' and x==math.floor(x) and math.abs(x)<100000000 end
+local function integer(x) return type(x)=='number' and x==math.floor(x) and math.abs(x)<1000000000 end
 local function bounded(x,a,b) return integer(x) and x>=a and x<=b end
 local function leap(y) return y%4==0 and (y%100~=0 or y%400==0) end
 function M.clock(y,m,d,minute)
@@ -28,7 +28,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={}}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={}}
 end
 function M.active(c)
   for _,l in ipairs(M.lessons[c.weekday] or {}) do if c.minute>=l[1] and c.minute<l[2] then return l end end
@@ -67,6 +67,43 @@ function M.apply(s,e)
     local k=e.day..':'..e.subject
     if s.attendance[k] then return false,'already attended' end
     s.attendance[k]=e.score; add(s.xp,e.subject,5+math.floor(e.score/20)); add(s.points,s.house,math.floor(e.score/20))
+  elseif e.kind=='presence' then
+    if not subjects[e.subject] or not bounded(e.minute,0,1439) or not bounded(e.amount,10,60) then return false,'invalid presence' end
+    local l=M.active{weekday=(e.day+3)%7,minute=e.minute}
+    if not l or l[3]~=e.subject then return false,'outside lesson' end
+    local k=e.day..':'..e.subject
+    if s.presence[k] then return false,'already present' end
+    s.presence[k]=e.amount
+    add(s.points,s.house,2); add(s.xp,e.subject,2)
+  elseif e.kind=='explore' then
+    if not validid(e.reason) then return false,'invalid location' end
+    if s.explored[e.reason] then return false,'already explored' end
+    s.explored[e.reason]=e.day
+  elseif e.kind=='encounter' then
+    if not validid(e.npc) or not bounded(e.amount,3,60) then return false,'invalid encounter' end
+    local k=e.day..':'..e.npc
+    if s.encounters[k] then return false,'already encountered' end
+    s.encounters[k]=e.amount
+    -- Presence alone is not consent, friendship or a completed social activity.
+  elseif e.kind=='practice' then
+    if not validid(e.spell) or not subjects[e.subject] then return false,'invalid practice' end
+    local k=e.day..':'..e.spell
+    if (s.practice[k] or 0)>=20 then return false,'daily practice cap' end
+    add(s.practice,k,1)
+    -- Attempt is recorded separately; successful spell XP requires a completion event.
+  elseif e.kind=='assignment' then
+    if not subjects[e.subject] or not validid(e.reason) then return false,'invalid assignment' end
+    local k=e.day..':'..e.subject..':'..e.reason
+    if s.assignments[k] then return false,'already assigned' end
+    s.assignments[k]='open'
+  elseif e.kind=='assignment_done' then
+    if not subjects[e.subject] or not validid(e.reason) or not bounded(e.amount,0,30) then return false,'invalid assignment result' end
+    local k=e.day..':'..e.subject..':'..e.reason
+    if s.assignments[k]~='open' then return false,'no open assignment' end
+    s.assignments[k]='done'; add(s.xp,e.subject,e.amount); add(s.points,s.house,3)
+  elseif e.kind=='reputation' then
+    if not validid(e.reason) or not bounded(e.amount,-20,20) then return false,'invalid reputation' end
+    s.reputation[e.reason]=clamp((s.reputation[e.reason] or 0)+e.amount,-100,100)
   elseif e.kind=='spell' then
     if not validid(e.spell) or not subjects[e.subject] then return false,'invalid spell' end
     local k=e.day..':'..e.spell

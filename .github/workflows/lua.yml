@@ -1,0 +1,15 @@
+name: Lua regression
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y lua5.4
+      - run: |
+          find LivingHogwarts tests -name '*.lua' -print0 | xargs -0 -n1 luac5.4 -p
+          lua5.4 tests/test_core.lua
+          lua5.4 tests/test_adapter.lua
+          lua5.4 tests/test_runtime.lua

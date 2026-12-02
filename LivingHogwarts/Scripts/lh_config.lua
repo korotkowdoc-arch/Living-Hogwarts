@@ -5,5 +5,13 @@ return {
   interval_ms=2000,
   -- No experimental hooks modify game state. Spell/meal hooks only log candidates.
   observe_spell_start=false,
-  observe_meals=false
+  observe_meals=false,
+  -- Deliberate opt-in: one profile file per character/branch of saves.
+  -- Leave nil for session-only mode; F11 explicitly binds after loading.
+  profile_path=nil,
+  school={min_minutes=10, zones={}}, -- author-verified map + XYZ/radius/height, see README
+  npc_classes={}, -- exact author-verified class -> stable NPC id
+  spell_classes={}, -- exact author-verified class -> {spell=...,subject=...}
+  exploration=true,
+  diagnostic_classes={'Scheduler','PhoenixHUD','Biped_Player'}
 }
