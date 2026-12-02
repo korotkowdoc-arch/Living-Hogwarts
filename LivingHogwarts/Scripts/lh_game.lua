@@ -80,11 +80,26 @@ function G.spell(obj)
 end
 function G.item_id(value)
   local id=G.text(value)
-  if type(id)~='string' or not id:match('^[%w_:%-%.]+
+  if type(id)~='string' or not id:match('^[%w_:%-%.]+$') or #id>60 or id:lower()=='none' then return nil end
+  return id:lower()
+end
+function G.player_id()
+  local p=G.player()
+  return safe(function() if valid(p) then return G.item_id(p:GetCharacterID()) end end)
+end
+function G.is_player_id(value)
+  local id=G.player_id()
+  return id~=nil and id==G.item_id(value)
+end
+function G.npc_id(obj)
   return safe(function()
     if not valid(obj) or G.same_player(obj) or not obj:IsA(StaticFindObject('/Script/Phoenix.Biped_Character')) then return nil end
     local id=G.text(obj:GetCharacterID())
-    if not id or not id:match('^[%w_:%-%.]+
+    if not id or not id:match('^[%w_:%-%.]+$') or #id>75 or id:lower()=='none' or id:lower()=='player0' then return nil end
+    return id:lower()
+  end)
+end
+function G.owner_is_player(obj)
   local p=G.player()
   if not valid(p) then return false end
   local name=p:GetFullName()
@@ -114,107 +129,6 @@ function G.diagnostic(c,cfg,log)
           end)
         end
       end
-    end
-  end
-end
-return G
-) or #id>75 or id:lower()=='none' or id:lower()=='player0' then return nil end
-    return id:lower()
-  end)
-end
-function G.owner_is_player(obj)
-  local p=G.player()
-  if not valid(p) then return false end
-  local name=p:GetFullName()
-  for i=1,5 do
-    if not valid(obj) then return false end
-    if obj:GetFullName()==name then return true end
-    obj=safe(function() return obj:GetOwner() end)
-  end
-  return false
-end
-function G.diagnostic(c,cfg,log)
-  local s=G.snapshot(c,cfg)
-  if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))
-  else log('Controlled player / map unavailable') end
-  for _,class in ipairs(cfg.diagnostic_classes or {}) do
-    local list=safe(function() return FindAllOf(class) end) or {}
-    log('CLASS '..class..' count='..#list)
-    for i=1,math.min(#list,20) do
-      local o=list[i]
-      local n=safe(function() if valid(o) then return o:GetFullName() end end)
-      if n then log(n) end
-    end
-  end
-end
-return G
-) or #id>60 or id:lower()=='none' then return nil end
-  return id:lower()
-end
-function G.player_id()
-  local p=G.player()
-  return safe(function() if valid(p) then return G.item_id(p:GetCharacterID()) end end)
-end
-function G.is_player_id(value)
-  local id=G.player_id()
-  return id~=nil and id==G.item_id(value)
-end
-function G.npc_id(obj)
-  return safe(function()
-    if not valid(obj) or G.same_player(obj) or not obj:IsA(StaticFindObject('/Script/Phoenix.Biped_Character')) then return nil end
-    local id=G.text(obj:GetCharacterID())
-    if not id or not id:match('^[%w_:%-%.]+
-  local p=G.player()
-  if not valid(p) then return false end
-  local name=p:GetFullName()
-  for i=1,5 do
-    if not valid(obj) then return false end
-    if obj:GetFullName()==name then return true end
-    obj=safe(function() return obj:GetOwner() end)
-  end
-  return false
-end
-function G.diagnostic(c,cfg,log)
-  local s=G.snapshot(c,cfg)
-  if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))
-  else log('Controlled player / map unavailable') end
-  for _,class in ipairs(cfg.diagnostic_classes or {}) do
-    local list=safe(function() return FindAllOf(class) end) or {}
-    log('CLASS '..class..' count='..#list)
-    for i=1,math.min(#list,20) do
-      local o=list[i]
-      local n=safe(function() if valid(o) then return o:GetFullName() end end)
-      if n then log(n) end
-    end
-  end
-end
-return G
-) or #id>75 or id:lower()=='none' or id:lower()=='player0' then return nil end
-    return id:lower()
-  end)
-end
-function G.owner_is_player(obj)
-  local p=G.player()
-  if not valid(p) then return false end
-  local name=p:GetFullName()
-  for i=1,5 do
-    if not valid(obj) then return false end
-    if obj:GetFullName()==name then return true end
-    obj=safe(function() return obj:GetOwner() end)
-  end
-  return false
-end
-function G.diagnostic(c,cfg,log)
-  local s=G.snapshot(c,cfg)
-  if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))
-  else log('Controlled player / map unavailable') end
-  for _,class in ipairs(cfg.diagnostic_classes or {}) do
-    local list=safe(function() return FindAllOf(class) end) or {}
-    log('CLASS '..class..' count='..#list)
-    for i=1,math.min(#list,20) do
-      local o=list[i]
-      local n=safe(function() if valid(o) then return o:GetFullName() end end)
-      if n then log(n) end
     end
   end
 end
