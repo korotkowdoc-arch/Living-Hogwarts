@@ -126,6 +126,7 @@ local function commit(e)
   elseif e.kind=='field_cancel' then notify('Полевое поручение отменено')
   elseif e.kind=='field_done' then notify('Полевое поручение выполнено: +2 балла'..(e.npc and ' | совместное приключение' or ''))
   elseif e.kind=='flight' then log('Verified broom flight: '..e.amount..' m')
+  elseif e.kind=='food_used' then notify('Подтверждён расход еды: '..e.reason..' x'..e.amount)
   elseif e.kind=='meal_observed' then log('Completed player food animation: '..e.activity)
   elseif e.kind=='social' and e.activity=='study' then notify('Практика в компании: '..e.npc..' | доверие +2 (Living Hogwarts)')
   elseif e.kind=='social' and e.activity=='walk' then notify('Совместная прогулка: '..e.npc..' | доверие +2 (Living Hogwarts)') end
@@ -183,9 +184,9 @@ local function tick()
       for _,e in ipairs(Contracts.completions(s,c)) do commit(e) end
     end
     if C.practical_assignments and identity then
-      local e=Magic.assignment(c,Core.active(c)); if e and not s.seen[e.id] then commit(e) end
+      local e=Magic.assignment(c,Core.active(c,s)); if e and not s.seen[e.id] then commit(e) end
     end
-    for _,e in ipairs(Observe.sample(observer,snap,C)) do commit(e) end
+    for _,e in ipairs(Observe.sample(observer,snap,C,s)) do commit(e) end
     if C.observe_flight and identity and not suspended then
       local e=Flight.sample(flight,snap,store.count+1); if e then commit(e) end
     else Flight.reset(flight) end
@@ -223,8 +224,8 @@ local function in_thread(fn)
 end
 local function status()
   local c=clock(); if not c then log('No loaded character / scheduler'); return end
-  local l=Core.active(c)
-  local n,offset=Core.next_lesson(c)
+  local l=Core.active(c,s)
+  local n,offset=Core.next_lesson(c,s)
   local text=string.format('%s %02d:%02d',c.date,math.floor(c.minute/60),c.minute%60)
   if l then text=text..' | '..l[4] elseif n then text=text..string.format(' | %s %02d:%02d (+%d дн.)',n[4],math.floor(n[1]/60),n[1]%60,offset) end
   if C.observe_life and not l then text=text..' | '..Life.period(c) end
@@ -244,6 +245,18 @@ local function key(k,fn,modified)
   end) end
 end
 key('F10',status)
+if C.experimental_food_use and C.observe_inventory then
+  local last_food_use=nil
+  key('F1',function()
+    local current=Game.identity()
+    if not identity or suspended or restart_pending or not current or current.name~=identity.name or current.house~=identity.house then return end
+    local now=os.time()
+    if last_food_use and now-last_food_use<5 and now>=last_food_use then return end
+    last_food_use=now
+    if Game.use_food(C) then log('Native food use requested; only verified inventory debit will be recorded')
+    else notify('Выбранная еда недоступна') end
+  end)
+end
 if C.experimental_furniture then
   key('F3',function()
     local current=Game.identity()
@@ -332,7 +345,7 @@ if C.school and C.school.experimental_navigation then
   key('F7',function()
     local c=clock(); local current=Game.identity()
     if not c or not current or not identity or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
-    local l=Core.active(c) or Core.next_lesson(c)
+    local l=Core.active(c,s) or Core.next_lesson(c,s)
     local snap=Game.snapshot(c,C)
     if not l or not snap or snap.travel~='foot' or snap.combat~=false or snap.asleep~=false then return end
     local target=Zones.anchor(l[3],Game.landmarks(snap.map),C.school.anchor_labels)
@@ -544,6 +557,7 @@ local function probes()
       local match=Game.currency_matches(C,item:get(),holder:get(),variation:get())
       local kind
       if n<0 and r==22 then kind=match and 'expense' or (C.diagnostics and 'debit_probe' or nil)
+      elseif n<0 and r==20 and not match and Game.food_matches(C,item:get(),holder:get(),variation:get()) then kind='food_used'
       elseif n>0 and not match then kind=r==22 and 'purchase' or r==21 and 'forage' or nil end
       return {kind=kind or 'ignored',view=view,quantity=math.abs(n),clock=clock()}
     end

@@ -10,6 +10,7 @@ return {
   -- experimental_npc_greetings=true,
   -- greeting_npcs={},
   -- currency={item='verified item',holder='verified holder',variation='verified variation'},
+  -- food_items={}, preferred_food='verified_food_id', experimental_food_use=true,
   -- experimental_furniture=true,
   -- furniture_actions={['exact Station full name']={kind='seat',action=146}},
   -- experimental_home_wait=true,

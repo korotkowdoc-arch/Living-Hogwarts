@@ -25,7 +25,7 @@ function E.after(s,kind,v,c,quantity,reason,earned)
     if type(reason)~='string' or not int(earned,1,99999999) or p.view.count-v.count~=quantity then return nil end
     return {kind='trade',reason=reason,amount=earned,npc=v.item,score=quantity}
   end
-  if kind=='expense' or kind=='debit_probe' then
+  if kind=='expense' or kind=='debit_probe' or kind=='food_used' then
     local spent=p.view.count-v.count
     if not int(spent,1,quantity) then return nil end
     return {kind=kind,reason=v.item,amount=spent,holder=v.holder,variation=v.variation}

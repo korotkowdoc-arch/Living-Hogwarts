@@ -31,12 +31,14 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3},relax={2,1}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},beast_care={},qualifications={},meal_periods={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},academy=Terms.new()}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},academy=Terms.new()}
 end
-function M.active(c)
+function M.active(c,s)
+  if s and s.academy and s.academy.completed then return nil end
   for _,l in ipairs(M.lessons[c.weekday] or {}) do if c.minute>=l[1] and c.minute<l[2] then return l end end
 end
-function M.next_lesson(c)
+function M.next_lesson(c,s)
+  if s and s.academy and s.academy.completed then return nil end
   for offset=0,7 do
     for _,l in ipairs(M.lessons[(c.weekday+offset)%7] or {}) do
       if offset>0 or l[1]>c.minute then return l,offset end
@@ -48,7 +50,7 @@ function M.tick(s,c)
   local previous=s.clock
   s.clock=c
   if not previous or previous.day~=c.day or c.stamp<previous.stamp then s.notifications={} end
-  local l=M.active(c)
+  local l=M.active(c,s)
   if not l then return nil end
   local key=c.day..':'..l[3]
   if s.notifications[key] then return nil end
@@ -282,6 +284,10 @@ function M.apply(s,e)
     local day=e.day..':flight'
     local bonus=math.max(0,math.min(2,20-(s.career_daily[day] or 0)))
     add(s.career_daily,day,bonus); add(s.career,'flight',bonus)
+  elseif e.kind=='food_used' then
+    if not validid(e.reason) or not bounded(e.amount,1,100000) then return false,'invalid consumed food' end
+    add(s.food_used,e.reason,e.amount)
+    add(s.food_daily,e.day,e.amount)
   elseif e.kind=='meal_observed' then
     if e.reason~='small' and e.reason~='large' then return false,'invalid meal size' end
     if not bounded(e.minute,0,1439) then return false,'invalid meal time' end

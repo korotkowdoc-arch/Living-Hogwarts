@@ -467,6 +467,432 @@ function G.wallet(cfg)
     return v and v.count or nil
   end)
 end
+function G.food_matches(cfg,item,holder,variation)
+  local id=G.item_id(item)
+  local entry=id and type(cfg.food_items)=='table' and cfg.food_items[id]
+  return type(entry)=='table' and type(entry.holder)=='string' and type(entry.variation)=='string' and G.text(holder)==entry.holder and G.text(variation)==entry.variation
+end
+function G.use_food(cfg)
+  return safe(function()
+    local player=free_player(true)
+    if not player or type(cfg.food_items)~='table' then return false end
+    local ui=FindFirstOf('UIManager')
+    if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false then return false end
+    local comp=player.AblAbilityComponent
+    if not valid(comp) or comp:IsPlayingAbility()~=false then return false end
+    local lib=StaticFindObject('/Script/Phoenix.Default__InventoryManagerInterface')
+    if not valid(lib) then return false end
+    local id=cfg.preferred_food
+    if type(id)~='string' or not id:match('^[%w_:%-%.]+
+  return safe(function()
+    return G.inventory_view(item.CharacterID,item.ItemName,item.HolderID,item.Variation,item.Stolen)
+  end)
+end
+function G.flight_telemetry()
+  return safe(function()
+    local ctl=G.controlled()
+    if not ctl or ctl.travel~='broom' or ctl.controller:IsMoveInputIgnored()~=false then return nil end
+    local broom=ctl.pawn
+    local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics')
+    local ui=FindFirstOf('UIManager')
+    if not valid(gs) or gs:IsGamePaused(broom)~=false or not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or broom:IsForceLanding()~=false then return nil end
+    local meter,max=broom:GetBoostMeterAmount(),broom:GetMaxBoostMeter()
+    if type(meter)~='number' or type(max)~='number' or meter~=meter or max~=max or max<=0 or meter<0 or meter>max*1.01 then return nil end
+    local velocity=broom:GetVelocity()
+    local speed=math.sqrt(velocity.X^2+velocity.Y^2+velocity.Z^2)
+    if speed~=speed or speed>10000 then return nil end
+    local boost,hover=broom:IsInBoost(),broom:IsInHoverMode()
+    if type(boost)~='boolean' or type(hover)~='boolean' then return nil end
+    return {speed_cm=math.floor(speed+0.5),boost_permille=math.floor(math.min(1,meter/max)*1000+0.5),boost=boost,hover=hover}
+  end)
+end
+-- Read actual scheduled entities for known nearby NPCs. No prediction of consent.
+local function npc_station(o,map,assigned)
+  return safe(function()
+    if not valid(o) then return nil end
+    local sc
+    if assigned then sc=o:GetActiveStation() else sc=o:GetCurrentStation() end
+    if not valid(sc) or sc:IsStationActive()~=true then return nil end
+    local owner=sc:GetOwner()
+    if not valid(owner) or owner:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    if sc:IsABed()==true then return 'bed' end
+    if sc:IsAChair()==true then return 'chair' end
+    if sc:IsABookShelf()==true then return 'bookshelf' end
+    local prop=sc:GetPropType()
+    if prop==23 or prop==24 or prop==25 then return 'dining' end
+    return 'other'
+  end)
+end
+function G.nearby_npcs(s,known,cfg)
+  local p=G.player()
+  if not valid(p) or not s or not s.map then return {} end
+  local managers=FindAllOf('PopulationManager') or {}
+  local mgr=#managers==1 and managers[1] or nil
+  local rows={}
+  for _,npc in ipairs(FindAllOf('Biped_Character') or {}) do
+    local row=safe(function()
+      local id=G.npc_id(npc)
+      if not id or not (known[id] or (cfg.npc_labels or {})[id]) or npc:IsDead()~=false or npc:GetFullName():match(' (%S+)%.PersistentLevel%.')~=s.map then return nil end
+      local v=pos(npc)
+      local d=math.sqrt((s.pos.x-v.x)^2+(s.pos.y-v.y)^2+(s.pos.z-v.z)^2)/100
+      if d>100 then return nil end
+      local row={id=id,map=s.map,distance=d,combat=safe(function() return npc:InCombatMode() end),
+        sleeping=safe(function() local st=npc:GetCharacterStateInfo(); if valid(st) then return st:IsAsleep() end end)}
+      row.station=npc_station(npc,s.map,false)
+      if valid(mgr) then
+        local se=safe(function() return mgr:GetScheduledEntityFromActor(npc,false) end)
+        if valid(se) and safe(function() return se:IsEnabled()==true and se:CurrentlyInFlesh()==true and se:GetFlesh():GetFullName()==npc:GetFullName() end) then
+          row.transit=safe(function() return se:IsInTransit() end)
+          row.interacting=safe(function() return se:IsInPlayerInteraction() end)
+          row.waiting=safe(function() return se:IsWaitingForStation() end)
+          row.station=row.station or npc_station(se,s.map,false)
+          row.goal_station=npc_station(se,s.map,true)
+        end
+      end
+      return row
+    end)
+    if row then rows[#rows+1]=row end
+  end
+  return rows
+end
+function G.greet_npc(id)
+  return safe(function()
+    local player=free_player(true)
+    if not player then return false end
+    local map=player:GetFullName():match(' (%S+)%.PersistentLevel%.')
+    if not map then return false end
+    local pp=pos(player)
+    local target=nil
+    for _,npc in ipairs(FindAllOf('Biped_Character') or {}) do
+      if G.npc_id(npc)==id and npc:GetFullName():match(' (%S+)%.PersistentLevel%.')==map then
+        if target then return false end
+        target=npc
+      end
+    end
+    if not valid(target) or target:IsDead()~=false or target:InCombatMode()~=false then return false end
+    local st=target:GetCharacterStateInfo()
+    if not valid(st) or st:IsAsleep()~=false then return false end
+    local p=pos(target)
+    if (p.x-pp.x)^2+(p.y-pp.y)^2+(p.z-pp.z)^2>300^2 then return false end
+    local managers=FindAllOf('PopulationManager') or {}
+    if #managers~=1 or not valid(managers[1]) then return false end
+    local se=managers[1]:GetScheduledEntityFromActor(target,false)
+    if not valid(se) or se:IsEnabled()~=true or se:CurrentlyInFlesh()~=true or se:GetFlesh():GetFullName()~=target:GetFullName() or se:IsInTransit()~=false or se:IsInPlayerInteraction()~=false or se:IsWaitingForStation()~=false then return false end
+    local reason=se:GetSocialReasoning()
+    if not valid(reason) or not valid(reason:GetReasonerPawn()) or reason:GetReasonerPawn():GetFullName()~=target:GetFullName() then return false end
+    local ui=FindFirstOf('UIManager')
+    if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false then return false end
+    return reason:TriggerSoloAction(84,18,player)==true
+  end)==true
+end
+function G.astronomy_context(telescope)
+  return safe(function()
+    local p=G.player()
+    if not valid(p) or not valid(telescope) then return nil end
+    local a,b=p:GetFullName(),telescope:GetFullName()
+    local map=a:match(' (%S+)%.PersistentLevel%.')
+    if not map or b:match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    local x,y=pos(p),pos(telescope)
+    if (x.x-y.x)^2+(x.y-y.y)^2+(x.z-y.z)^2>1500^2 then return nil end
+    return {player=a,actor=b,map=map}
+  end)
+end
+function G.own_bed()
+  return safe(function()
+    local p=free_player(true)
+    if not p then return nil end
+    local list=FindAllOf('StationManager') or {}
+    if #list~=1 or not valid(list[1]) then return nil end
+    local sc=list[1]:GetClosestPlayerBed()
+    if not valid(sc) or sc:IsABed()~=true or sc:IsStationActive()~=true then return nil end
+    local o=sc:GetOwner()
+    if not valid(o) then return nil end
+    local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
+    if not map or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    local a,b=pos(p),pos(o)
+    if (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2>250^2 then return nil end
+    return {actor=o:GetFullName(),player=p:GetFullName(),map=map}
+  end)
+end
+function G.wait_until_morning(minutes,expected)
+  return safe(function()
+    local bed=G.own_bed()
+    if not bed or not expected or bed.actor~=expected.actor or bed.player~=expected.player or bed.map~=expected.map then return false end
+    if type(minutes)~='number' or minutes~=math.floor(minutes) or minutes<1 or minutes>660 then return false end
+    local ui=FindFirstOf('UIManager')
+    if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false then return false end
+    -- Unreal FTimespan: 10,000,000 ticks per second. No direct Scheduler writes.
+    ui:AdvanceTime({Ticks=minutes*60*10000000})
+    return true
+  end)==true
+end
+function G.world_event_context(o)
+  return safe(function()
+    local p=G.player()
+    if not valid(p) or not valid(o) then return nil end
+    local id=G.item_id(o:GetLocatorName())
+    local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
+    if not id or not map or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    local a,b=pos(p),pos(o)
+    if (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2>2500^2 then return nil end
+    return {id=id,actor=o:GetFullName(),player=p:GetFullName(),map=map}
+  end)
+end
+function G.dialogue_asset(npc,entry)
+  return safe(function()
+    if type(entry)~='table' or type(entry.path)~='string' or not entry.path:match('^/Game/') or not G.item_id(entry.id) then return nil end
+    local p=free_player(true)
+    if not p then return nil end
+    local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
+    local pp=pos(p); local target=nil
+    if not map then return nil end
+    for _,o in ipairs(FindAllOf('Biped_Character') or {}) do
+      if G.npc_id(o)==npc and o:IsDead()==false and o:InCombatMode()==false and o:GetFullName():match(' (%S+)%.PersistentLevel%.')==map then
+        local v=pos(o)
+        if (pp.x-v.x)^2+(pp.y-v.y)^2+(pp.z-v.z)^2<=300^2 then
+          if target then return nil end
+          target=o
+        end
+      end
+    end
+    if not valid(target) then return nil end
+    local asset=StaticFindObject(entry.path)
+    local class=StaticFindObject('/Script/Phoenix.StoryGraph_Conversation')
+    if not valid(asset) or not valid(class) or not asset:IsA(class) then return nil end
+    return {key=asset:GetFullName(),id=entry.id,path=entry.path}
+  end)
+end
+function G.start_dialogue_asset(npc,asset)
+  return safe(function()
+    local verified=G.dialogue_asset(npc,asset)
+    if not verified or verified.key~=asset.key then return false end
+    local p=free_player(true)
+    if not valid(p) or not valid(p.ConversationComponent) then return false end
+    local o=StaticFindObject(asset.path)
+    return p.ConversationComponent:StartConversationWithAssetBP(npc,asset.id,o)==true
+  end)==true
+end
+function G.current_dialogue()
+  return safe(function()
+    local p=G.player()
+    if not valid(p) or not valid(p.ConversationComponent) then return nil end
+    local state=p.ConversationComponent:GetCurrentConversation()
+    if not valid(state) or not valid(state.CurrentConversation) then return {active=false} end
+    return {active=true,asset=state.CurrentConversation:GetFullName()}
+  end)
+end
+-- Read native station membership; works only when the actual actor exposes this API.
+-- Do not infer use from distance alone or enable third-party map edits.
+local function current_station(o)
+  return safe(function()
+    if not valid(o) then return nil end
+    local sc=o:GetCurrentStation()
+    if valid(sc) and sc:IsStationActive()==true then return sc end
+  end)
+end
+-- Only configured, nearby, loaded station components. No constructed query structs.
+function G.furniture_view()
+  return safe(function()
+    local ctl=G.controlled()
+    if not ctl or ctl.travel~='foot' or ctl.player:IsDead()~=false then return nil end
+    local q=ctl.player
+    local actor=q:GetFullName()
+    local map=actor:match(' (%S+)%.PersistentLevel%.')
+    if not map then return nil end
+    local sc=q:GetCurrentStation()
+    local st=q:GetCharacterStateInfo()
+    if not valid(st) then return nil end
+    return {actor=actor,map=map,key=valid(sc) and sc:GetFullName() or false,asleep=st:IsAsleep()}
+  end)
+end
+local function furniture_selection(cfg,player,expected)
+  local v=G.furniture_view()
+  if not v or v.key~=false then return nil end
+  local pp=pos(player)
+  local best,bestd
+  for _,o in ipairs(FindAllOf('Station') or {}) do
+    safe(function()
+      if not valid(o) or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=v.map then return end
+      local sc=o:GetStationComponent()
+      if not valid(sc) or sc:IsStationActive()~=true then return end
+      local entry=(cfg.furniture_actions or {})[o:GetFullName()]
+      if type(entry)~='table' then return end
+      local kind=entry.kind
+      if kind=='bed' then
+        if sc:IsABed()~=true or entry.action~=143 then return end
+        local own=G.own_bed()
+        if not own or own.actor~=o:GetFullName() then return end
+      elseif kind=='seat' then
+        if sc:IsAChair()~=true or sc:WillParticipateInSit()~=true or (entry.action~=146 and entry.action~=147 and entry.action~=117) then return end
+      else return end
+      local idx=sc:GetClosestConnection(player)
+      if type(idx)~='number' or idx~=math.floor(idx) or idx<0 or idx>=sc:GetNumConnections() then return end
+      local tr=sc:GetConnectionStartTransform(idx)
+      local at=tr.Translation
+      local d=(pp.x-at.X)^2+(pp.y-at.Y)^2+(pp.z-at.Z)^2
+      if d>200^2 then return end
+      local candidate={actor=v.actor,map=v.map,key=sc:GetFullName(),name=o:GetFullName(),kind=kind,action=entry.action,index=idx}
+      if expected and (candidate.key~=expected.key or candidate.index~=expected.index or candidate.action~=expected.action or candidate.kind~=expected.kind) then return end
+      if not bestd or d<bestd then best,bestd=candidate,d end
+    end)
+  end
+  return best
+end
+function G.furniture_select(cfg)
+  return safe(function()
+    local player=free_player(true)
+    if player then return furniture_selection(cfg,player) end
+  end)
+end
+local function furniture_ui_ready()
+  local ui=FindFirstOf('UIManager')
+  return valid(ui) and ui:IsAsyncScreenLoadInProgress()==false
+end
+local function furniture_dispatch(player,station,desired,action,index)
+  local db=StaticFindObject('/Script/Phoenix.Default__UI_DB_Library')
+  local enums=StaticFindObject('/Script/Phoenix.Default__SocialEnumsBlueprintLibrary')
+  if not valid(db) or not valid(enums) then return false end
+  local name=enums:GetSocialActionTypeNameFromID(action)
+  if not G.item_id(name) then return false end
+  return db:ChooseStationQueryDataBP(player,station,desired,name,index)==true
+end
+function G.furniture_enter(cfg,expected)
+  return safe(function()
+    local player=free_player(true)
+    if not player or not furniture_ui_ready() then return false end
+    local comp=player.AblAbilityComponent
+    if not valid(comp) or comp:IsPlayingAbility()~=false then return false end
+    local t=furniture_selection(cfg,player,expected)
+    if not t or t.actor~=expected.actor or t.map~=expected.map then return false end
+    for _,o in ipairs(FindAllOf('Station') or {}) do
+      if valid(o) and o:GetFullName()==t.name then
+        local sc=o:GetStationComponent()
+        if valid(sc) and sc:GetFullName()==t.key and sc:IsStationActive()==true then
+          return furniture_dispatch(player,sc,5,t.action,t.index)
+        end
+      end
+    end
+    return false
+  end)==true
+end
+function G.furniture_leave(expected)
+  return safe(function()
+    local v=G.furniture_view()
+    local player=G.player()
+    if not v or not player or v.actor~=expected.actor or v.map~=expected.map or v.key~=expected.key or player:InCombatMode()~=false or not furniture_ui_ready() then return false end
+    local sc=player:GetCurrentStation()
+    if not valid(sc) or sc:GetFullName()~=expected.key then return false end
+    return furniture_dispatch(player,sc,7,expected.action,expected.index)
+  end)==true
+end
+function G.station_context(p,s)
+  return safe(function()
+    local sc=current_station(p)
+    if not valid(sc) then return nil end
+    local owner=sc:GetOwner()
+    if not valid(owner) or owner:GetFullName():match(' (%S+)%.PersistentLevel%.')~=s.map then return nil end
+    local kinds={[4]='library',[5]='library',[54]='library',[60]='library',[23]='dining',[24]='dining',[25]='dining',[18]='dining',[61]='dining',[62]='dining',[1]='lounge',[2]='lounge',[7]='lounge',[8]='lounge',[11]='lounge',[12]='lounge',[13]='lounge',[14]='lounge',[19]='lounge',[20]='lounge',[26]='lounge',[31]='lounge',[44]='lounge',[45]='lounge'}
+    local kind=kinds[sc:GetPropType()]
+    if not kind then return nil end
+    local out={key=sc:GetFullName(),kind=kind}
+    if s.companion then
+      local mgr=companion_manager()
+      if valid(mgr) and mgr:HasPrimaryFollowingCompanion()==true then
+        local npc=mgr:GetPrimaryCompanionPawn()
+        if G.npc_id(npc)==s.companion.id and npc:InCombatMode()==false then
+          local other=current_station(npc)
+          if not valid(other) then
+            local pm=FindAllOf('PopulationManager') or {}
+            if #pm==1 and valid(pm[1]) then
+              local se=pm[1]:GetScheduledEntityFromActor(npc,false)
+              if valid(se) then other=current_station(se) end
+            end
+          end
+          if valid(other) then
+            local st=npc:GetCharacterStateInfo()
+            local other_owner=other:GetOwner()
+            local a,b=pos(p),pos(npc)
+            if valid(st) and st:IsAsleep()==false and valid(other_owner) and other_owner:GetFullName()==owner:GetFullName() and kinds[other:GetPropType()]==kind and a and b and (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2<=350^2 then
+              out.partner=s.companion.id; out.partner_key=other:GetFullName()
+            end
+          end
+        end
+      end
+    end
+    return out
+  end)
+end
+function G.gamepad_chord(keys)
+  return safe(function()
+    local ctl=G.controlled()
+    if not ctl or ctl.travel~='foot' or not free_player(false) then return nil end
+    local ui=FindFirstOf('UIManager')
+    if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or ui:IsPopupReady()~=true then return nil end
+    local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics')
+    if not valid(gs) or gs:IsGamePaused(ctl.pawn)~=false then return nil end
+    local a,b=keys[1],keys[2]
+    -- FKey is an InputCore struct containing an FName. Read-only engine input query.
+    local function held(name)
+      local key={KeyName=FName(name)}
+      if ctl.controller:IsInputKeyDown(key)==false then return 0 end
+      if ctl.controller:IsInputKeyDown(key)~=true then return nil end
+      return ctl.controller:GetInputKeyTimeDown(key)
+    end
+    local x,y=held(a),held(b)
+    if type(x)~='number' or type(y)~='number' then return nil end
+    return {a=x,b=y}
+  end)
+end
+function G.room_context(map)
+  return safe(function()
+    local systems=FindAllOf('MapSubSystem') or {}
+    if #systems~=1 or not valid(systems[1]) then return nil end
+    local region=systems[1]:GetCurrentPlayerRegionInfo()
+    if not region then return nil end
+    local name=G.text(region.RegionName)
+    local inner=region.InnerLevelRegion
+    if not name or not valid(inner) or inner:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    -- RegionName must identify an exact classroom; an entire wing is never a match.
+    return {name=name,key=inner:GetFullName()}
+  end)
+end
+function G.diagnostic(c,cfg,log)
+  local s=G.snapshot(c,cfg)
+  if s then
+    log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))
+    local room=G.room_context(s.map); if room then log('ROOM name='..room.name..' key='..room.key) end
+  else log('Controlled player / map unavailable') end
+  if cfg.diagnostics then safe(function() G.nearby_stations(log) end) end
+  for _,class in ipairs(cfg.diagnostic_classes or {}) do
+    local list=safe(function() return FindAllOf(class) end) or {}
+    log('CLASS '..class..' count='..#list)
+    for i=1,math.min(#list,20) do
+      local o=list[i]
+      local n=safe(function() if valid(o) then return o:GetFullName() end end)
+      if n then
+        log(n)
+        if class=='FastTravelLocation' then
+          safe(function()
+            local p=pos(o)
+            log(string.format('LANDMARK id=%s x=%.1f y=%.1f z=%.1f',G.text(o.LocationIdName) or '?',p.x,p.y,p.z))
+          end)
+        end
+      end
+    end
+  end
+end
+return G
+) then return false end
+    local e=cfg.food_items[id]
+    if type(e)~='table' or type(e.holder)~='string' or type(e.variation)~='string' then return false end
+    local item,holder,variation=FName(id),FName(e.holder),FName(e.variation)
+    if not G.food_matches(cfg,item,holder,variation) or G.currency_matches(cfg,item,holder,variation) then return false end
+    local character=player:GetCharacterID()
+    local before=G.inventory_view(character,item,holder,variation,false)
+    if not before or before.count<1 then return false end
+    return lib:UseItemByName(character,item,variation)==true
+  end)==true
+end
 function G.sale_view(item)
   return safe(function()
     return G.inventory_view(item.CharacterID,item.ItemName,item.HolderID,item.Variation,item.Stolen)

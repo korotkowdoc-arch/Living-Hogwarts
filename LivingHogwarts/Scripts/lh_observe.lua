@@ -17,7 +17,7 @@ local function cell(p,map)
 end
 function O.new() return {previous=nil,lesson=nil,presence=0,near={},lastcell=nil,celltime=0} end
 function O.reset(o) o.previous=nil; o.lesson=nil; o.presence=0; o.near={}; o.lastcell=nil; o.celltime=0 end
-function O.sample(o,s,cfg)
+function O.sample(o,s,cfg,state)
   local out={}
   if not s or not s.clock or not O.position(s.pos) or type(s.map)~='string' or s.map=='' or type(s.actor)~='string' or type(s.wall)~='number' or s.wall~=s.wall or math.abs(s.wall)>10000000000 then O.reset(o); return out end
   local prev=o.previous
@@ -42,11 +42,11 @@ function O.sample(o,s,cfg)
     elseif dist2(s.pos,prev.pos)>10^2 then o.celltime=o.celltime+dt end
     if o.celltime>=2 then event('explore',k,{reason=k}); o.celltime=0 end
   end
-  local l=Core.active(c)
+  local l=Core.active(c,state)
   local z=l and cfg.school and cfg.school.zones and cfg.school.zones[l[3]]
   local key=l and c.day..':'..l[3]
   local here=l and ((z and zone(s.pos,s.map,z) and zone(prev.pos,prev.map,z)) or Zones.present(s,prev,l[3],cfg.school))
-  if here and s.combat~=true and prev.combat~=true and s.asleep~=true and prev.asleep~=true and Core.active(prev.clock)==l and prev.clock.day==c.day then
+  if here and s.combat~=true and prev.combat~=true and s.asleep~=true and prev.asleep~=true and Core.active(prev.clock,state)==l and prev.clock.day==c.day then
     if o.lesson~=key then o.lesson=key; o.presence=0 end
     o.presence=o.presence+dt
     local threshold=math.max(10,math.min(60,cfg.school.min_minutes or 10))

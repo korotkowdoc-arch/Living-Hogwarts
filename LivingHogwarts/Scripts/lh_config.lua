@@ -31,6 +31,9 @@ return {
   experimental_meal_actions=false, -- opt-in native animation activation on a separate test save
   food_station_types={[23]='large',[24]='large',[25]='large'}, -- historical SDK: Great Hall tables
   food_stations={}, -- optional exact station full name -> small/large; no generic table assumption
+  food_items={}, -- verified item ID -> {holder=...,variation=...}, no guessed food
+  preferred_food=nil, -- exact configured item ID for F1
+  experimental_food_use=false,
   observe_meals=true, -- count only complete player-owned animation with all three callbacks
   shared_practice=true,
   observe_beasts=true,

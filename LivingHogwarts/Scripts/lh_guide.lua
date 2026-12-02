@@ -16,13 +16,14 @@ local function label(cfg,id) return (cfg.npc_labels or {})[id] or id end
 local function page(title,lines) return {title=title,body=table.concat(lines,'\n')} end
 function G.pages(s,c,identity,cfg,npc_lines,wallet)
   local pages={}
-  local l=Core.active(c); local next_l,offset=Core.next_lesson(c)
+  local l=Core.active(c,s); local next_l,offset=Core.next_lesson(c,s)
   local today={c.date..'   '..time(c.minute),identity.name,'Баллы факультета: '..s.points[s.house],
     l and ('Сейчас: '..l[4]) or ('Сейчас: '..Life.period(c)),
-    next_l and ('Следующее: '..next_l[4]..' '..time(next_l[1])..' (+ '..offset..' дн.)') or 'Занятий нет'}
+    next_l and ('Следующее: '..next_l[4]..' '..time(next_l[1])..' (+ '..offset..' дн.)') or (s.academy.completed and 'Учебная программа окончена: свободный день' or 'Занятий нет')}
   local meal=0
   for _,p in ipairs({'breakfast','lunch','dinner','snack'}) do meal=meal+(s.meal_periods[c.day..':'..p] or 0) end
-  today[#today+1]='Отмеченные приёмы пищи: '..meal
+  today[#today+1]='Завершённые анимации еды: '..meal
+  today[#today+1]='Подтверждённый расход еды сегодня: '..(s.food_daily[c.day] or 0)..' ед.'
   today[#today+1]='Отдых: '..(s.routine[c.day..':rest'] and 'зафиксирован' or 'не зафиксирован')
   if s.home_waits[c.day] then today[#today+1]='Ожидание до утра: '..s.home_waits[c.day]..' мин (не сон)' end
   for _,kind in ipairs({{'library','Время у учебной станции'},{'dining','Время у обеденной станции'},{'lounge','Отдых на мебели'}}) do
