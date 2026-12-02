@@ -19,7 +19,8 @@ return {
   experimental_npc_greetings=false, -- F6: native greeting requests, opt-in
   greeting_npcs={}, -- exact lower-case character IDs -> true
   currency=nil, -- verified exact {item=...,holder=...,variation=...}; read-only
-  experimental_furniture=false, -- F3, exact station allowlist, separate test save
+  experimental_furniture=false, -- F3, separate test save
+  experimental_auto_furniture=false, -- discover own bed / native chair predicates; explicit overrides take precedence
   furniture_actions={}, -- full Station name -> {kind='seat',action=146}; own bed: kind='bed',action=143
   experimental_home_wait=false, -- F2 at own bed, native time wait only; separate test save
   experimental_dialogue_assets=false, -- Ctrl+F6; explicit loaded Creator Kit conversation asset

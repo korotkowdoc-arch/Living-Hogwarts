@@ -721,35 +721,32 @@ end
 local function furniture_selection(cfg,player,expected)
   local v=G.furniture_view()
   if not v or v.key~=false then return nil end
+  local Furniture=require('lh_furniture')
   local pp=pos(player)
-  local best,bestd
+  local rows={}
+  local own=G.own_bed()
   for _,o in ipairs(FindAllOf('Station') or {}) do
     safe(function()
       if not valid(o) or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=v.map then return end
       local sc=o:GetStationComponent()
       if not valid(sc) or sc:IsStationActive()~=true then return end
-      local entry=(cfg.furniture_actions or {})[o:GetFullName()]
-      if type(entry)~='table' then return end
+      local entry=Furniture.action((cfg.furniture_actions or {})[o:GetFullName()],
+        {bed=sc:IsABed(),own=own and own.actor==o:GetFullName() or false,chair=safe(function() return sc:IsAChair() end),sit=safe(function() return sc:WillParticipateInSit() end)},cfg.experimental_auto_furniture)
+      if not entry then return end
       local kind=entry.kind
-      if kind=='bed' then
-        if sc:IsABed()~=true or entry.action~=143 then return end
-        local own=G.own_bed()
-        if not own or own.actor~=o:GetFullName() then return end
-      elseif kind=='seat' then
-        if sc:IsAChair()~=true or sc:WillParticipateInSit()~=true or (entry.action~=146 and entry.action~=147 and entry.action~=117) then return end
-      else return end
       local idx=sc:GetClosestConnection(player)
       if type(idx)~='number' or idx~=math.floor(idx) or idx<0 or idx>=sc:GetNumConnections() then return end
       local tr=sc:GetConnectionStartTransform(idx)
       local at=tr.Translation
       local d=(pp.x-at.X)^2+(pp.y-at.Y)^2+(pp.z-at.Z)^2
       if d>200^2 then return end
-      local candidate={actor=v.actor,map=v.map,key=sc:GetFullName(),name=o:GetFullName(),kind=kind,action=entry.action,index=idx}
-      if expected and (candidate.key~=expected.key or candidate.index~=expected.index or candidate.action~=expected.action or candidate.kind~=expected.kind) then return end
-      if not bestd or d<bestd then best,bestd=candidate,d end
+      rows[#rows+1]={actor=v.actor,map=v.map,key=sc:GetFullName(),name=o:GetFullName(),kind=kind,action=entry.action,index=idx,distance=math.sqrt(d)}
     end)
   end
-  return best
+  -- Revalidate the same unique nearest target rather than silently switching stations.
+  local selected=Furniture.choose(rows)
+  if expected and (not selected or selected.key~=expected.key or selected.index~=expected.index or selected.action~=expected.action or selected.kind~=expected.kind or selected.name~=expected.name) then return nil end
+  return selected
 end
 function G.furniture_select(cfg)
   return safe(function()
