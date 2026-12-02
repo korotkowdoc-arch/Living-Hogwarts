@@ -163,6 +163,10 @@ local function tick()
     end
     if C.npc_life and identity and not suspended then
       for _,e in ipairs(NPC.completions(s,c)) do commit(e) end
+      if snap and snap.travel=='foot' and snap.combat==false and NPC.has_active_meeting(s,c) then
+        if NPC.scan_due(people,snap) then NPC.update(people,snap,Game.nearby_npcs(snap,s.relationships,C)) end
+        for _,msg in ipairs(NPC.alerts(people,s,snap,C)) do notify(msg) end
+      end
     end
     if C.academic_programme and identity and not suspended then
       local e=Terms.advance(s,c); if e then commit(e) end

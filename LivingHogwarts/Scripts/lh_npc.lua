@@ -2,9 +2,10 @@
 local N={}
 local function id(v) return type(v)=='string' and #v<=75 and v:match('^[%w_:%-%.]+$')~=nil end
 function N.new() return {list={},map=nil,stamp=nil,wall=nil} end
-function N.reset(n) n.list={}; n.map=nil; n.stamp=nil; n.wall=nil end
+local function clear_current(n) n.list={}; n.map=nil; n.stamp=nil; n.wall=nil end
+function N.reset(n) clear_current(n); n.alert_day=nil; n.alerted={} end
 function N.update(n,s,rows)
-  N.reset(n)
+  clear_current(n)
   if not s or not s.clock or not rows then return end
   n.map=s.map; n.stamp=s.clock.stamp; n.wall=s.wall
   local counts={}
@@ -27,6 +28,31 @@ function N.status(v)
   if v.combat==false and v.sleeping==false and v.interacting==false and v.transit==false and v.waiting==false then return 'нет известных признаков занятости' end
   return 'занятость неизвестна'
 end
+function N.scan_due(n,s)
+  return s and type(s.wall)=='number' and (n.map~=s.map or not n.wall or s.wall<n.wall or s.wall-n.wall>=15)
+end
+local function active(t,c)
+  return t.day==c.day and t.status=='planned' and not t.evidence and c.minute>=t.start and c.minute<=t.finish
+end
+function N.has_active_meeting(state,c)
+  for _,t in pairs(state.meetings) do if active(t,c) then return true end end
+  return false
+end
+local station_labels={bed='кровать',chair='сиденье',bookshelf='книжный шкаф',dining='обеденное место',other='другая станция'}
+function N.alerts(n,state,s,cfg)
+  local out={}
+  if not N.fresh(n,s) then return out end
+  if n.alert_day~=s.clock.day then n.alert_day=s.clock.day; n.alerted={} end
+  for _,t in pairs(state.meetings) do
+    local v=n.list[t.npc]
+    if active(t,s.clock) and not n.alerted[t.npc] and v and v.distance<=20 then
+      n.alerted[t.npc]=true
+      out[#out+1]='Личный план встречи: '..((cfg.npc_labels or {})[t.npc] or t.npc)..' в '..math.floor(v.distance)..' м; '..N.status(v)..'.'
+    end
+  end
+  table.sort(out)
+  return out
+end
 function N.lines(n,s,cfg)
   if not N.fresh(n,s) then return {'Свежих наблюдений нет.'} end
   local a={}
@@ -37,6 +63,8 @@ function N.lines(n,s,cfg)
     local v=a[i]
     lines[#lines+1]=((cfg.npc_labels or {})[v.id] or v.id)..' · '..math.floor(v.distance)..' м'
     lines[#lines+1]='  '..N.status(v)
+    if station_labels[v.station] then lines[#lines+1]='  Текущая станция: '..station_labels[v.station] end
+    if station_labels[v.goal_station] and not v.station then lines[#lines+1]='  Назначенная станция: '..station_labels[v.goal_station] end
   end
   if #lines==0 then lines[1]='Знакомые персонажи поблизости не обнаружены.' end
   return lines

@@ -14,8 +14,9 @@ end
 assert(C.apply(s,fly('f1'))); assert(not C.apply(s,fly('f1')))
 assert(#K.completions(s,c)==0)
 assert(C.apply(s,fly('f2')))
-assert(C.apply(s,{id='trip',kind='field_offer',day=c.day,minute=550,reason='anchor',spell='map',activity='solo',amount=100}))
+assert(C.apply(s,{id='trip',kind='field_offer',day=c.day,minute=551,reason='anchor',spell='map',activity='solo',amount=100}))
 assert(C.apply(s,{id='arrival',kind='field_done',day=c.day,minute=552,reason='anchor',spell='map',activity='solo',amount=100,score=20}))
+c=C.clock(1890,10,6,553)
 local done=K.completions(s,c); assert(#done==2)
 for _,e in ipairs(done) do assert(C.apply(s,e)) end
 assert(#K.completions(s,c)==0 and s.career.flight==9 and s.career.explorer==8)

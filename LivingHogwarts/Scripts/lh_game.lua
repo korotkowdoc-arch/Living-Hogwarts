@@ -83,7 +83,7 @@ function G.snapshot(c,cfg)
       if np then s.npcs[id]=np end
     end
   end
-  if cfg.observe_life or cfg.field_trips or cfg.shared_practice then
+  if cfg.observe_life or cfg.field_trips or cfg.shared_practice or cfg.observe_stations or cfg.npc_life then
     s.combat=safe(function() return p:InCombatMode() end)
     s.asleep=safe(function()
       local state=p:GetCharacterStateInfo()
@@ -477,6 +477,22 @@ function G.flight_telemetry()
   end)
 end
 -- Read actual scheduled entities for known nearby NPCs. No prediction of consent.
+local function npc_station(o,map,assigned)
+  return safe(function()
+    if not valid(o) then return nil end
+    local sc
+    if assigned then sc=o:GetActiveStation() else sc=o:GetCurrentStation() end
+    if not valid(sc) or sc:IsStationActive()~=true then return nil end
+    local owner=sc:GetOwner()
+    if not valid(owner) or owner:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    if sc:IsABed()==true then return 'bed' end
+    if sc:IsAChair()==true then return 'chair' end
+    if sc:IsABookShelf()==true then return 'bookshelf' end
+    local prop=sc:GetPropType()
+    if prop==23 or prop==24 or prop==25 then return 'dining' end
+    return 'other'
+  end)
+end
 function G.nearby_npcs(s,known,cfg)
   local p=G.player()
   if not valid(p) or not s or not s.map then return {} end
@@ -492,12 +508,15 @@ function G.nearby_npcs(s,known,cfg)
       if d>100 then return nil end
       local row={id=id,map=s.map,distance=d,combat=safe(function() return npc:InCombatMode() end),
         sleeping=safe(function() local st=npc:GetCharacterStateInfo(); if valid(st) then return st:IsAsleep() end end)}
+      row.station=npc_station(npc,s.map,false)
       if valid(mgr) then
         local se=safe(function() return mgr:GetScheduledEntityFromActor(npc,false) end)
         if valid(se) and safe(function() return se:IsEnabled()==true and se:CurrentlyInFlesh()==true and se:GetFlesh():GetFullName()==npc:GetFullName() end) then
           row.transit=safe(function() return se:IsInTransit() end)
           row.interacting=safe(function() return se:IsInPlayerInteraction() end)
           row.waiting=safe(function() return se:IsWaitingForStation() end)
+          row.station=row.station or npc_station(se,s.map,false)
+          row.goal_station=npc_station(se,s.map,true)
         end
       end
       return row
