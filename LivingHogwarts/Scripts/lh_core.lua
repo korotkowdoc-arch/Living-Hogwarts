@@ -30,7 +30,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={},beast_care={},qualifications={},meal_periods={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={}}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={},beast_care={},qualifications={},meal_periods={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={}}
 end
 function M.active(c)
   for _,l in ipairs(M.lessons[c.weekday] or {}) do if c.minute>=l[1] and c.minute<l[2] then return l end end
@@ -227,6 +227,14 @@ function M.apply(s,e)
     r.memory[#r.memory+1]={day=e.day,activity='dialogue',conversation=e.reason,choice=e.score}
     if #r.memory>30 then table.remove(r.memory,1) end
     s.relationships[e.npc]=r
+  elseif e.kind=='home_wait' then
+    if e.reason~='morning' or not bounded(e.amount,1,660) or not bounded(e.minute,420,430) or s.home_waits[e.day] then return false,'invalid morning wait' end
+    s.home_waits[e.day]=e.amount
+  elseif e.kind=='world_seen' then
+    if not validid(e.reason) then return false,'invalid world event' end
+    local k=e.day..':'..e.reason
+    if s.world_events[k] then return false,'already witnessed' end
+    s.world_events[k]=true
   elseif e.kind=='meet_plan' or e.kind=='meet_done' then
     local ok,err=NPC.apply(s,e); if not ok then return false,err end
     if e.kind=='meet_done' then

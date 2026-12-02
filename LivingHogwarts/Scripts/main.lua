@@ -32,6 +32,12 @@ local NPC=require('lh_npc')
 local Astronomy=require('lh_astronomy')
 local people=NPC.new()
 local astronomy=Astronomy.new()
+local Home=require('lh_home')
+local World=require('lh_world')
+local Dialogue=require('lh_dialogue')
+local home=Home.new()
+local world=World.new()
+local dialogue=Dialogue.new()
 local guide_index=0
 local field_cache={map=nil,id=nil,target=nil,wall=0}
 local last_snapshot=nil
@@ -66,7 +72,7 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy)
+  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -95,6 +101,8 @@ local function commit(e)
   elseif e.kind=='qualification' then notify('Получена квалификация Living Hogwarts: '..e.subject..' '..e.amount..'/3')
   elseif e.kind=='routine' then log('Observed rest interval')
   elseif e.kind=='dialogue' then log('Observed NPC choice: '..e.npc..' '..e.reason..' '..e.score)
+  elseif e.kind=='home_wait' then notify('Ожидание до утра завершено')
+  elseif e.kind=='world_seen' then log('Witnessed native event completion: '..e.reason)
   elseif e.kind=='meet_plan' then notify('Личный план встречи: '..e.npc..' | дневник Ctrl+F4')
   elseif e.kind=='meet_done' then notify('Встреча состоялась: '..e.npc)
   elseif e.kind=='astronomy' then notify('Созвездие изучено: '..e.reason..' | +2 балла')
@@ -138,6 +146,10 @@ local function tick()
     last_clock=c; last_snapshot=snap; actor=snap and snap.actor or nil
     local msg=Core.tick(s,c)
     if msg then notify(msg) end
+    if identity and not suspended then
+      if home.pending then local e=Home.poll(home,c,snap,os.time()); if e then commit(e) end end
+      if dialogue.pending then local result=Dialogue.poll(dialogue,c,Game.current_dialogue(),os.time()); if result then log('Native dialogue asset: '..result) end end
+    end
     if C.npc_life and identity and not suspended then
       for _,e in ipairs(NPC.completions(s,c)) do commit(e) end
     end
@@ -203,6 +215,13 @@ local function key(k,fn,modified)
   end) end
 end
 key('F10',status)
+if C.experimental_home_wait then
+  key('F2',function()
+    local c=clock(); local current=Game.identity()
+    if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+    local _,msg=Home.request(home,c,Game.own_bed(),os.time(),Game.wait_until_morning); notify(msg)
+  end,false)
+end
 if C.npc_life then
   key('F10',function()
     local c=clock(); local current=Game.identity(); local r=life.recent
@@ -252,11 +271,15 @@ if C.field_trips then
   end,true)
 end
 key('F7',function() if identity then local c=clock(); if c then notify(School.status(s,c)) end end end,true)
-if C.experimental_conversation_actions then
+if C.experimental_conversation_actions or C.experimental_dialogue_assets then
   key('F6',function()
     local c=clock(); local current=Game.identity(); local r=life.recent
     if not c or not identity or not current or suspended or identity.name~=current.name or identity.house~=current.house or not r or c.stamp<r.stamp or c.stamp-r.stamp>5 then return end
-    if Game.begin_conversation(C.conversation_npcs or {},r.npc) then log('Native conversation interaction accepted') else notify('Сейчас беседа недоступна') end
+    local entry=C.experimental_dialogue_assets and (C.dialogue_assets or {})[r.npc]
+    if entry then
+      local asset=Game.dialogue_asset(r.npc,entry)
+      if asset and Dialogue.request(dialogue,c,r.npc,asset,os.time(),Game.start_dialogue_asset) then log('Native dialogue asset requested') else notify('Диалоговый ассет сейчас недоступен') end
+    elseif C.experimental_conversation_actions and Game.begin_conversation(C.conversation_npcs or {},r.npc) then log('Native conversation interaction accepted') else notify('Сейчас беседа недоступна') end
   end,true)
 end
 if C.experimental_companion_actions then
@@ -283,7 +306,7 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); cast_debounce={}
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); cast_debounce={}
   guide_index=0; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
@@ -356,6 +379,13 @@ local function activity(e)
   end
 end
 local function probes()
+  if C.observe_world_events then
+    hook('/Script/Phoenix.WorldEventLocationActor:MarkEventAsCompleted',function(ctx)
+      safe('world event pre',function() if identity and not suspended and not restart_pending then World.before(world,Game.world_event_context(ctx:get()),clock()) end end)
+    end,function(ctx)
+      safe('world event post',function() if identity and not suspended and not restart_pending then local e=World.after(world,Game.world_event_context(ctx:get()),clock()); if e then commit(e) end end end)
+    end)
+  end
   if C.observe_astronomy then
     hook('/Script/Phoenix.AstronomyMiniGameSolutions:SetupAstronomyMiniGameSolve',function(ctx,actor,poi)
       safe('astronomy setup',function()

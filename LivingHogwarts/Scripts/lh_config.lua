@@ -13,6 +13,10 @@ return {
   observe_inventory=true, -- actual count deltas; purchases/foraging, never changes inventory
   daily_contracts=true,
   npc_life=true,
+  observe_world_events=true,
+  experimental_home_wait=false, -- F2 at own bed, native time wait only; separate test save
+  experimental_dialogue_assets=false, -- Ctrl+F6; explicit loaded Creator Kit conversation asset
+  dialogue_assets={}, -- NPC id -> {id='verified_conversation_id',path='/Game/...'}
   observe_astronomy=true,
   native_guide=true, -- native Phoenix popup, log/HUD fallback
   npc_labels={}, -- optional verified NPC ID -> localized display name

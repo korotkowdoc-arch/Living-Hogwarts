@@ -23,6 +23,7 @@ function G.pages(s,c,identity,cfg,npc_lines)
   for _,p in ipairs({'breakfast','lunch','dinner','snack'}) do meal=meal+(s.meal_periods[c.day..':'..p] or 0) end
   today[#today+1]='Отмеченные приёмы пищи: '..meal
   today[#today+1]='Отдых: '..(s.routine[c.day..':rest'] and 'зафиксирован' or 'не зафиксирован')
+  if s.home_waits[c.day] then today[#today+1]='Ожидание до утра: '..s.home_waits[c.day]..' мин (не сон)' end
   local t=Field.active(s,c)
   today[#today+1]=t and ('Поручение: '..t.target) or 'Полевых поручений нет'
   pages[#pages+1]=page('Школьный дневник',today)
@@ -66,6 +67,7 @@ function G.pages(s,c,identity,cfg,npc_lines)
   work[#work+1]='Виды покупок: '..count(s.purchases)..' | Сбора: '..count(s.foraged)
   work[#work+1]='Посещённые ориентиры: '..count(s.landmarks)
   work[#work+1]='Полёты: '..s.flight.metres..' м'
+  work[#work+1]='События мира, отмеченные рядом: '..count(s.world_events)
   pages[#pages+1]=page('Профессии и исследования',work)
   local field={}
   if t then

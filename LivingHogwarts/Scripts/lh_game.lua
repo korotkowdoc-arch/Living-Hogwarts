@@ -516,6 +516,90 @@ function G.astronomy_context(telescope)
     return {player=a,actor=b,map=map}
   end)
 end
+function G.own_bed()
+  return safe(function()
+    local p=free_player(true)
+    if not p then return nil end
+    local list=FindAllOf('StationManager') or {}
+    if #list~=1 or not valid(list[1]) then return nil end
+    local sc=list[1]:GetClosestPlayerBed()
+    if not valid(sc) or sc:IsABed()~=true or sc:IsStationActive()~=true then return nil end
+    local o=sc:GetOwner()
+    if not valid(o) then return nil end
+    local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
+    if not map or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    local a,b=pos(p),pos(o)
+    if (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2>250^2 then return nil end
+    return {actor=o:GetFullName(),player=p:GetFullName(),map=map}
+  end)
+end
+function G.wait_until_morning(minutes,expected)
+  return safe(function()
+    local bed=G.own_bed()
+    if not bed or not expected or bed.actor~=expected.actor or bed.player~=expected.player or bed.map~=expected.map then return false end
+    if type(minutes)~='number' or minutes~=math.floor(minutes) or minutes<1 or minutes>660 then return false end
+    local ui=FindFirstOf('UIManager')
+    if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false then return false end
+    -- Unreal FTimespan: 10,000,000 ticks per second. No direct Scheduler writes.
+    ui:AdvanceTime({Ticks=minutes*60*10000000})
+    return true
+  end)==true
+end
+function G.world_event_context(o)
+  return safe(function()
+    local p=G.player()
+    if not valid(p) or not valid(o) then return nil end
+    local id=G.item_id(o:GetLocatorName())
+    local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
+    if not id or not map or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    local a,b=pos(p),pos(o)
+    if (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2>2500^2 then return nil end
+    return {id=id,actor=o:GetFullName(),player=p:GetFullName(),map=map}
+  end)
+end
+function G.dialogue_asset(npc,entry)
+  return safe(function()
+    if type(entry)~='table' or type(entry.path)~='string' or not entry.path:match('^/Game/') or not G.item_id(entry.id) then return nil end
+    local p=free_player(true)
+    if not p then return nil end
+    local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
+    local pp=pos(p); local target=nil
+    if not map then return nil end
+    for _,o in ipairs(FindAllOf('Biped_Character') or {}) do
+      if G.npc_id(o)==npc and o:IsDead()==false and o:InCombatMode()==false and o:GetFullName():match(' (%S+)%.PersistentLevel%.')==map then
+        local v=pos(o)
+        if (pp.x-v.x)^2+(pp.y-v.y)^2+(pp.z-v.z)^2<=300^2 then
+          if target then return nil end
+          target=o
+        end
+      end
+    end
+    if not valid(target) then return nil end
+    local asset=StaticFindObject(entry.path)
+    local class=StaticFindObject('/Script/Phoenix.StoryGraph_Conversation')
+    if not valid(asset) or not valid(class) or not asset:IsA(class) then return nil end
+    return {key=asset:GetFullName(),id=entry.id,path=entry.path}
+  end)
+end
+function G.start_dialogue_asset(npc,asset)
+  return safe(function()
+    local verified=G.dialogue_asset(npc,asset)
+    if not verified or verified.key~=asset.key then return false end
+    local p=free_player(true)
+    if not valid(p) or not valid(p.ConversationComponent) then return false end
+    local o=StaticFindObject(asset.path)
+    return p.ConversationComponent:StartConversationWithAssetBP(npc,asset.id,o)==true
+  end)==true
+end
+function G.current_dialogue()
+  return safe(function()
+    local p=G.player()
+    if not valid(p) or not valid(p.ConversationComponent) then return nil end
+    local state=p.ConversationComponent:GetCurrentConversation()
+    if not valid(state) or not valid(state.CurrentConversation) then return {active=false} end
+    return {active=true,asset=state.CurrentConversation:GetFullName()}
+  end)
+end
 function G.diagnostic(c,cfg,log)
   local s=G.snapshot(c,cfg)
   if s then log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))
