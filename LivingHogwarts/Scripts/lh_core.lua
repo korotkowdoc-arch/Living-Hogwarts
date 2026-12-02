@@ -1,0 +1,95 @@
+-- Pure Lua domain model; no Unreal objects or filesystem access.
+local M = {}
+local function clamp(n,a,b) return math.max(a,math.min(b,n)) end
+local function validid(s) return type(s)=='string' and #s<=100 and s:match('^[%w_:%-%.]+$')~=nil end
+local function integer(x) return type(x)=='number' and x==math.floor(x) and math.abs(x)<100000000 end
+local function bounded(x,a,b) return integer(x) and x>=a and x<=b end
+local function leap(y) return y%4==0 and (y%100~=0 or y%400==0) end
+function M.clock(y,m,d,minute)
+  if not (bounded(y,1800,2100) and bounded(m,1,12) and bounded(minute,0,1439)) then return nil end
+  local months={31,leap(y) and 29 or 28,31,30,31,30,31,31,30,31,30,31}
+  if not bounded(d,1,months[m]) then return nil end
+  local z=0
+  for i=1800,y-1 do z=z+(leap(i) and 366 or 365) end
+  for i=1,m-1 do z=z+months[i] end
+  z=z+d-1
+  return {day=z,weekday=(z+3)%7,minute=minute,stamp=z*1440+minute,date=string.format('%04d-%02d-%02d',y,m,d)}
+end
+-- weekday: Sunday=0. 1800-01-01 was Wednesday.
+M.lessons={
+ [1]={{540,600,'potions','Зельеварение'},{660,720,'defence','Защита от тёмных искусств'}},
+ [2]={{540,600,'charms','Заклинания'},{660,720,'herbology','Травология'}},
+ [3]={{540,600,'transfiguration','Трансфигурация'},{840,900,'beasts','Уход за магическими существами'}},
+ [4]={{540,600,'potions','Зельеварение'},{660,720,'charms','Заклинания'}},
+ [5]={{540,600,'defence','Защита от тёмных искусств'},{660,720,'herbology','Травология'},{1260,1320,'astronomy','Астрономия'}}}
+M.houses={'gryffindor','slytherin','ravenclaw','hufflepuff'}
+local houses={} for _,h in ipairs(M.houses) do houses[h]=true end
+local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do subjects[l[3]]=true end end
+local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3}}
+function M.new(house)
+  assert(houses[house],'invalid house')
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={}}
+end
+function M.active(c)
+  for _,l in ipairs(M.lessons[c.weekday] or {}) do if c.minute>=l[1] and c.minute<l[2] then return l end end
+end
+function M.next_lesson(c)
+  for offset=0,7 do
+    for _,l in ipairs(M.lessons[(c.weekday+offset)%7] or {}) do
+      if offset>0 or l[1]>c.minute then return l,offset end
+    end
+  end
+end
+function M.tick(s,c)
+  assert(c and integer(c.stamp),'invalid clock')
+  local previous=s.clock
+  s.clock=c
+  if previous and c.stamp<previous.stamp then s.notifications={} end
+  local l=M.active(c)
+  if not l then return nil end
+  local key=c.day..':'..l[3]
+  if s.notifications[key] then return nil end
+  -- Bounded in-memory notifications, not a fictional attendance record.
+  s.notifications={[key]=true}
+  return l[4]..' — занятие по расписанию'
+end
+local function add(t,k,n) t[k]=(t[k] or 0)+n end
+-- Only feed domain events after the game adapter has verified the corresponding action.
+-- event IDs are stable across retries; all state changes happen after validation.
+function M.apply(s,e)
+  if type(e)~='table' or not validid(e.id) or not validid(e.kind) or not bounded(e.day,0,110000) then return false,'invalid event' end
+  if s.seen[e.id] then return false,'duplicate' end
+  if e.kind=='lesson' then
+    if not subjects[e.subject] or not bounded(e.minute,0,1439) or not bounded(e.score,0,100) then return false,'invalid lesson' end
+    local day=(e.day+3)%7
+    local l=M.active{weekday=day,minute=e.minute}
+    if not l or l[3]~=e.subject then return false,'outside lesson' end
+    local k=e.day..':'..e.subject
+    if s.attendance[k] then return false,'already attended' end
+    s.attendance[k]=e.score; add(s.xp,e.subject,5+math.floor(e.score/20)); add(s.points,s.house,math.floor(e.score/20))
+  elseif e.kind=='spell' then
+    if not validid(e.spell) or not subjects[e.subject] then return false,'invalid spell' end
+    local k=e.day..':'..e.spell
+    if (s.spells[k] or 0)>=20 then return false,'daily practice cap' end
+    add(s.spells,k,1); add(s.xp,e.subject,1)
+  elseif e.kind=='meal' then
+    s.meals=s.meals+1
+  elseif e.kind=='social' then
+    if not validid(e.npc) or not activities[e.activity] then return false,'invalid social action' end
+    local r=s.relationships[e.npc] or {trust=0,affection=0,memory={},last={}}
+    local k=e.day..':'..e.activity
+    if r.last[k] then return false,'daily activity cap' end
+    local a=activities[e.activity]; r.trust=clamp(r.trust+a[1],-100,100); r.affection=clamp(r.affection+a[2],-100,100)
+    r.last[k]=true; r.memory[#r.memory+1]={day=e.day,activity=e.activity}
+    if #r.memory>30 then table.remove(r.memory,1) end
+    s.relationships[e.npc]=r
+    if r.trust>=10 and not s.letters[e.npc] then s.letters[e.npc]={kind='invitation',day=e.day,read=false} end
+  elseif e.kind=='house_points' then
+    if not houses[e.house] or not bounded(e.amount,-50,50) or not validid(e.reason) then return false,'invalid points' end
+    add(s.points,e.house,e.amount)
+  else return false,'unknown event' end
+  s.seen[e.id]=true
+  return true
+end
+function M.level(s,subject) return math.floor(math.sqrt((s.xp[subject] or 0)/5))+1 end
+return M
