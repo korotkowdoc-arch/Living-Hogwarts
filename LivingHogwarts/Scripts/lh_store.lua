@@ -45,6 +45,7 @@ end
 function S.commit(s,e)
   if s.locked then return false,'profile locked' end
   if type(e)~='table' or type(e.day)~='number' or type(e.minute)~='number' or e.minute~=math.floor(e.minute) or e.minute<0 or e.minute>=1440 then return false,'event timestamp required' end
+  if type(e.id)=='string' and s.state.seen[e.id] then return false,'duplicate' end
   if stamp(e)<s.last then s.locked=true; return false,'time rewind' end
   if s.count>=20000 then s.locked=true; return false,'profile limit reached' end
   local candidate=copy(s.state)

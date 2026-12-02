@@ -1,7 +1,7 @@
--- Living Hogwarts 0.2.0: real-position observers and isolated profile runtime.
+-- Living Hogwarts 0.3.0: school, life, economy, travel and isolated profile runtime.
 -- UE4SS resolves modules in the mod's Scripts directory.
 local Core=require('lh_core')
-local C=require('lh_config')
+local C=require('lh_settings').load()
 local Store=require('lh_store')
 local Observe=require('lh_observe')
 local Game=require('lh_game')
@@ -78,11 +78,11 @@ local function commit(e)
   elseif e.kind=='encounter' then log('Observed encounter: '..e.npc)
   elseif e.kind=='interaction' then log('NPC interaction: '..e.npc)
   elseif e.kind=='spell' then log('Verified target effect: '..e.spell)
-  elseif e.kind=='assignment' then
+  elseif e.kind=='assignment' or e.kind=='assignment_v2' then
     if e.reason=='care' then notify('Практикум: позаботься о двух разных существах в виварии до полуночи')
     elseif e.reason=='craft' then notify('Практическое задание: получить два разных результата по предмету до полуночи')
     else notify('Практическое задание: успешно воздействовать двумя разными чарами этой дисциплины до полуночи') end
-  elseif e.kind=='assignment_done' then notify('Практическое задание выполнено: +3 балла факультету')
+  elseif e.kind=='assignment_done' or e.kind=='assignment_done_v2' then notify('Практическое задание выполнено: +3 балла факультету')
   elseif e.kind=='craft' then log('Verified craft: '..e.subject..' '..e.reason..' x'..e.amount)
   elseif e.kind=='trade' then log('Verified vendor proceeds: '..e.reason..' +'..e.amount..' knuts')
   elseif e.kind=='purchase' or e.kind=='forage' then log('Verified '..e.kind..': '..e.reason..' x'..e.amount)
@@ -140,7 +140,7 @@ local function tick()
     for _,e in ipairs(Observe.sample(observer,snap,C)) do commit(e) end
     if C.observe_flight and identity and not suspended then
       local e=Flight.sample(flight,snap,store.count+1); if e then commit(e) end
-    else Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0} end
+    else Flight.reset(flight) end
     if C.observe_life and identity and not suspended then
       for _,e in ipairs(Life.sample(life,snap)) do commit(e) end
       if C.shared_practice then Shared.sample(shared,snap) else Shared.reset(shared) end
@@ -322,8 +322,10 @@ local function spell_event(kind,obj,target)
   local count=kind=='spell' and s.spells or s.practice
   local n=(count[k] or 0)+1
   if commit{id=kind..':'..k..':'..n,kind=kind,day=c.day,minute=c.minute,spell=m.spell,subject=m.subject} and kind=='spell' then
-    shared_result(c,m.subject,m.spell)
-    finish_assignment(c,m.subject)
+    if m.spell~='avada_kedavra' and m.spell~='crucio' and m.spell~='imperio' then
+      shared_result(c,m.subject,m.spell)
+      finish_assignment(c,m.subject)
+    end
   end
 end
 local function activity(e)
@@ -501,4 +503,4 @@ LoopAsync(math.max(1000,C.interval_ms),function()
   end)
   return false
 end)
-log('0.2.0 loaded; Ctrl+F9 diagnostics, F10 status, Ctrl+F11 explicit profile. Original game saves unchanged.')
+log('0.3.0 loaded; Ctrl+F4 journal, Ctrl+F9 diagnostics, Ctrl+F11 explicit profile. Native mutations opt-in.')

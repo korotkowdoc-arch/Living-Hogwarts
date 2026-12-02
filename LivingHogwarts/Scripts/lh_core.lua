@@ -29,7 +29,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={},beast_care={},qualifications={},meal_periods={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},purchases={},foraged={},sold_items={},contracts={}}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,routine={},dialogue={},beast_care={},qualifications={},meal_periods={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},purchases={},foraged={},sold_items={},contracts={}}
 end
 function M.active(c)
   for _,l in ipairs(M.lessons[c.weekday] or {}) do if c.minute>=l[1] and c.minute<l[2] then return l end end
@@ -45,13 +45,13 @@ function M.tick(s,c)
   assert(c and integer(c.stamp),'invalid clock')
   local previous=s.clock
   s.clock=c
-  if previous and c.stamp<previous.stamp then s.notifications={} end
+  if not previous or previous.day~=c.day or c.stamp<previous.stamp then s.notifications={} end
   local l=M.active(c)
   if not l then return nil end
   local key=c.day..':'..l[3]
   if s.notifications[key] then return nil end
   -- Bounded in-memory notifications, not a fictional attendance record.
-  s.notifications={[key]=true}
+  s.notifications[key]=true
   return l[4]..' — занятие по расписанию'
 end
 local function add(t,k,n) t[k]=(t[k] or 0)+n end
@@ -67,6 +67,22 @@ local function social(s,npc,activity,day)
   -- Internal friendship milestone, not an actual letter written by a game NPC.
   if r.trust>=10 and not s.letters[npc] then s.letters[npc]={kind='invitation',day=day,read=false} end
   return true
+end
+local function assignment_reason(subject)
+  if subject=='beasts' then return 'care'
+  elseif subject=='potions' or subject=='herbology' then return 'craft'
+  elseif subject=='charms' or subject=='defence' or subject=='transfiguration' then return 'practice' end
+end
+local function track_assignment(s,e)
+  local token
+  if e.kind=='spell' and e.spell~='avada_kedavra' and e.spell~='crucio' and e.spell~='imperio' then token=e.spell
+  elseif e.kind=='craft' then token=e.reason
+  elseif e.kind=='beast_care' then token=e.npc end
+  local reason=token and assignment_reason(e.subject)
+  if not reason then return end
+  local k=e.day..':'..e.subject..':'..reason
+  local p=s.assignment_progress[k]
+  if p and s.assignments[k]=='open' then p[token]=true end
 end
 local function field_match(t,e)
   return t and t.status=='active' and t.day==e.day and t.target==e.reason and t.map==e.spell and t.activity==e.activity and t.npc==e.npc
@@ -117,15 +133,27 @@ function M.apply(s,e)
     if (s.practice[k] or 0)>=20 then return false,'daily practice cap' end
     add(s.practice,k,1)
     -- Attempt is recorded separately; successful spell XP requires a completion event.
-  elseif e.kind=='assignment' then
+  elseif e.kind=='assignment' or e.kind=='assignment_v2' then
     if not subjects[e.subject] or not validid(e.reason) then return false,'invalid assignment' end
     local k=e.day..':'..e.subject..':'..e.reason
     if s.assignments[k] then return false,'already assigned' end
+    if e.kind=='assignment_v2' then
+      if assignment_reason(e.subject)~=e.reason or not bounded(e.minute,0,1439) then return false,'invalid curriculum' end
+      local l=M.active{weekday=(e.day+3)%7,minute=e.minute}
+      if not l or l[3]~=e.subject then return false,'outside scheduled practical' end
+      s.assignment_progress[k]={}
+    end
     s.assignments[k]='open'
-  elseif e.kind=='assignment_done' then
+  elseif e.kind=='assignment_done' or e.kind=='assignment_done_v2' then
     if not subjects[e.subject] or not validid(e.reason) or not bounded(e.amount,0,30) then return false,'invalid assignment result' end
     local k=e.day..':'..e.subject..':'..e.reason
     if s.assignments[k]~='open' then return false,'no open assignment' end
+    local p=s.assignment_progress[k]
+    if e.kind=='assignment_done_v2' then
+      if not p or e.amount~=5 then return false,'missing practical evidence' end
+      local n=0 for _ in pairs(p) do n=n+1 end
+      if n<2 then return false,'practical incomplete' end
+    elseif p then return false,'legacy event cannot finish new practical' end
     s.assignments[k]='done'; add(s.xp,e.subject,e.amount); add(s.points,s.house,3)
   elseif e.kind=='craft' then
     if (e.subject~='potions' and e.subject~='herbology') or not validid(e.reason) or not bounded(e.amount,1,1000) then return false,'invalid craft' end
@@ -236,6 +264,7 @@ function M.apply(s,e)
     if not houses[e.house] or not bounded(e.amount,-50,50) or not validid(e.reason) then return false,'invalid points' end
     add(s.points,e.house,e.amount)
   else return false,'unknown event' end
+  track_assignment(s,e)
   Contracts.track(s,e)
   s.seen[e.id]=true
   return true

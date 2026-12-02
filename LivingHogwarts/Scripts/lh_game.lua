@@ -13,8 +13,25 @@ function G.controlled()
     local pawn=pc.Pawn
     local playerclass=StaticFindObject('/Script/Phoenix.Biped_Player')
     if not valid(playerclass) then return nil end
-    if pawn:IsA(playerclass) then return {player=pawn,pawn=pawn,controller=pc,travel='foot'} end
     local broomclass=StaticFindObject('/Script/Phoenix.FlyingBroom')
+    if pawn:IsA(playerclass) then
+      local mounted=safe(function() return pawn:GetIsOnAMountOrInTransition() end)
+      if mounted==true then
+        local match=nil
+        for _,broom in ipairs(safe(function() return FindAllOf('FlyingBroom') end) or {}) do
+          local same=safe(function()
+            return valid(broom) and valid(broom.MountedCharacter) and broom.MountedCharacter:GetFullName()==pawn:GetFullName()
+          end)
+          if same then
+            if match then return {player=pawn,pawn=pawn,controller=pc,travel='mount'} end
+            match=broom
+          end
+        end
+        if match then return {player=pawn,pawn=match,controller=pc,travel='broom'} end
+        return {player=pawn,pawn=pawn,controller=pc,travel='mount'}
+      end
+      return {player=pawn,pawn=pawn,controller=pc,travel='foot'}
+    end
     if not valid(broomclass) or not pawn:IsA(broomclass) then return nil end
     local rider=pawn.MountedCharacter
     if not valid(rider) or not rider:IsA(playerclass) then return nil end
@@ -66,7 +83,7 @@ function G.snapshot(c,cfg)
       if np then s.npcs[id]=np end
     end
   end
-  if cfg.observe_life then
+  if cfg.observe_life or cfg.field_trips or cfg.shared_practice then
     s.combat=safe(function() return p:InCombatMode() end)
     s.asleep=safe(function()
       local state=p:GetCharacterStateInfo()

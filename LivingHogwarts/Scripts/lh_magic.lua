@@ -22,15 +22,17 @@ function M.assignment(c,l)
   elseif l[3]=='beasts' then reason='care' end
   if reason then
     local key=c.day..':'..l[3]..':'..reason
-    return {id='assignment:'..key,kind='assignment',day=c.day,minute=c.minute,subject=l[3],reason=reason}
+    return {id='assignment:'..key,kind='assignment_v2',day=c.day,minute=c.minute,subject=l[3],reason=reason}
   end
 end
 function M.completion(state,c,subject)
   local key=c.day..':'..subject
   local reason=subject=='beasts' and 'care' or ((subject=='potions' or subject=='herbology') and 'craft' or 'practice')
-  if state.assignments[key..':'..reason]~='open' then return nil end
-  local n=0 for _ in pairs(state.successful[key] or {}) do n=n+1 end
+  local full=key..':'..reason
+  if state.assignments[full]~='open' then return nil end
+  local progress=state.assignment_progress and state.assignment_progress[full]
+  local n=0 for _ in pairs(progress or state.successful[key] or {}) do n=n+1 end
   if n<2 then return nil end
-  return {id='assignment_done:'..key..':'..reason,kind='assignment_done',day=c.day,minute=c.minute,subject=subject,reason=reason,amount=5}
+  return {id='assignment_done:'..full,kind=progress and 'assignment_done_v2' or 'assignment_done',day=c.day,minute=c.minute,subject=subject,reason=reason,amount=5}
 end
 return M

@@ -56,14 +56,21 @@ internal sealed class Freshness
 {
     private FlightFrame _latest;
     private bool _hasFrame;
+    private bool _armed;
     private long _lastArrival;
     internal bool Accept(FlightFrame f, long ticks)
     {
-        if (!_hasFrame || f.Session != _latest.Session || f.Sequence > _latest.Sequence)
+        if (!_hasFrame || f.Session != _latest.Session)
         {
-            _latest = f; _lastArrival = ticks; _hasFrame = true;
+            _latest = f; _lastArrival = ticks; _hasFrame = true; _armed = false;
+            return false; // two different heartbeats prove the writer is alive
+        }
+        if (f.Sequence > _latest.Sequence)
+        {
+            _armed = ticks >= _lastArrival && ticks - _lastArrival <= 750;
+            _latest = f; _lastArrival = ticks;
         }
         else if (f.Sequence < _latest.Sequence || f != _latest) return false;
-        return f.Active && ticks >= _lastArrival && ticks - _lastArrival <= 750;
+        return _armed && f.Active && ticks >= _lastArrival && ticks - _lastArrival <= 750;
     }
 }

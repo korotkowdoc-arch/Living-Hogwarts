@@ -3,7 +3,7 @@ return {
   notifications=true,
   diagnostics=true,
   interval_ms=2000,
-  -- No experimental hooks modify game state. Spell/meal hooks only log candidates.
+  -- Passive observers do not modify native game state. Active experiments require explicit opt-in.
   observe_spell_start=true,
   observe_spell_effect=true,
   observe_interactions=true,
