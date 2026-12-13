@@ -1121,6 +1121,48 @@ function G.npc_activity_view(id,map)
     return {actor=o:GetFullName(),entity=se:GetFullName(),map=map,key=valid(sc) and sc:GetFullName() or false,transit=se:IsInTransit(),waiting=se:IsWaitingForStation()}
   end)
 end
+-- Auto-discover real sitting stations; no world coordinates or assumed NPC IDs.
+function G.npc_leisure_entries(s,cfg)
+  return safe(function()
+    if not s or not s.clock or not free_player(false) then return {} end
+    local c=s.clock; local start,finish
+    for _,w in ipairs(cfg.npc_leisure_windows or {}) do
+      if type(w)=='table' and type(w[1])=='number' and type(w[2])=='number' and c.minute>=w[1] and c.minute<w[2]-5 then start,finish=w[1],w[2]; break end
+    end
+    if not start then return {} end
+    local ids={}; for id,allowed in pairs(cfg.npc_activity_students or {}) do if allowed==true and type(id)=='string' then ids[#ids+1]=id end end
+    table.sort(ids)
+    local stations=FindAllOf('Station') or {}; local out={}
+    for i=1,math.min(8,#ids) do
+      local npc=ids[i]; local o,se=activity_student(npc,s.map)
+      if valid(o) and valid(se) and se:IsInTransit()==false and se:IsWaitingForStation()==false and se:IsInPlayerInteraction()==false and not valid(current_station(o)) and not valid(se:GetActiveStation()) then
+        local np=pos(o); local pp=s.pos
+        if (np.x-pp.x)^2+(np.y-pp.y)^2+(np.z-pp.z)^2<=3000^2 then
+          local choices={}
+          for _,station in ipairs(stations) do
+            safe(function()
+              if not valid(station) or station:GetFullName():match(' (%S+)%.PersistentLevel%.')~=s.map then return end
+              local sc=station:GetStationComponent()
+              if not valid(sc) or sc:IsStationActive()~=true or sc:IsABed()~=false or sc:IsAChair()~=true or sc:WillParticipateInSit()~=true or activity_station_kind(sc)~='lounge' then return end
+              local idx=sc:GetClosestConnection(o)
+              if type(idx)~='number' or idx~=math.floor(idx) or idx<0 or idx>=sc:GetNumConnections() or idx>30 then return end
+              local tr=sc:GetConnectionStartTransform(idx); local at=tr.Translation
+              local d=(np.x-at.X)^2+(np.y-at.Y)^2+(np.z-at.Z)^2
+              local pd=(pp.x-at.X)^2+(pp.y-at.Y)^2+(pp.z-at.Z)^2
+              if d<=2500^2 and pd<=3000^2 then choices[#choices+1]={station=station:GetFullName(),connection=idx,d=d} end
+            end)
+          end
+          table.sort(choices,function(a,b) if a.d~=b.d then return a.d<b.d end return a.station<b.station end)
+          for j=1,math.min(3,#choices) do
+            local x=choices[j]; local hash=0; for k=1,#x.station do hash=(hash*131+x.station:byte(k))%2147483647 end
+            out[#out+1]={id='auto_relax:'..hash..':'..i,npc=npc,activity='relax',start=start,finish=finish,station=x.station,action=146,connection=x.connection,duration=cfg.npc_leisure_duration,speed=cfg.npc_leisure_speed,auto=true}
+          end
+        end
+      end
+    end
+    return out
+  end) or {}
+end
 local function activity_prepare(s,e)
   if not s or not e or s.travel~='foot' or s.combat~=false or s.asleep~=false then return nil end
   local p=G.player(); local ctl=G.controlled()
