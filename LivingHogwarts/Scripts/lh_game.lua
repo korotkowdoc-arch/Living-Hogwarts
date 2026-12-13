@@ -189,7 +189,7 @@ function G.adjust_spell_cooldown(obj,req)
   local ok=pcall(function()
     local v=G.spell_cooldown_view(obj); local p=G.player()
     if not v or not valid(p) or p:GetFullName()~=v.actor or not req or not req.view or v.actor~=req.view.actor or v.profile~=req.view.profile or v.tool~=req.view.tool or v.raw~=req.view.raw then return end
-    if type(req.name)~='string' or not req.name:match('^[%w_]+$')') or type(req.seconds)~='number' or req.seconds~=req.seconds or math.abs(req.seconds)>1.5 or math.abs(req.seconds)<0.05 then return end
+    if type(req.name)~='string' or not req.name:match('^[%w_]+$') or type(req.seconds)~='number' or req.seconds~=req.seconds or math.abs(req.seconds)>1.5 or math.abs(req.seconds)<0.05 then return end
     local name=FName(req.name)
     before=p:GetCooldownPercentByName(name)
     -- Refuse unknown scale, ready spell, or a cooldown not yet started.
