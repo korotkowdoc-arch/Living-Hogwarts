@@ -32,6 +32,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   today[#today+1]='Подтверждённый расход еды сегодня: '..(s.food_daily[c.day] or 0)..' ед.'
   today[#today+1]='Отдых: '..(s.routine[c.day..':rest'] and 'зафиксирован' or 'не зафиксирован')
   if s.bed_sleeps[c.day] then today[#today+1]='Сон в своей кровати: не менее 60 непрерывно наблюдавшихся игровых минут' end
+  if cfg.experimental_sleep_recovery then today[#today+1]='Восстановление здоровья во сне: до 10% максимума, только с привязанным профилем.' end
   if s.home_waits[c.day] then today[#today+1]='Ожидание до утра: '..s.home_waits[c.day]..' мин (не сон)' end
   for _,kind in ipairs({{'library','Время у учебной станции'},{'dining','Время у обеденной станции'},{'lounge','Отдых на мебели'}}) do
     if s.station_days[c.day..':'..kind[1]] then today[#today+1]=kind[2]..': отмечено' end
