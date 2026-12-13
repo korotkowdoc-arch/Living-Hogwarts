@@ -31,12 +31,25 @@ function A.leisure_plan(s,c,allow)
   if not t or not allow or allow[t.npc]~=true or (s.npc_tasks or {})[c.day..':'..t.npc] or c.minute>=t.finish-5 then return nil end
   if t.activity=='relax' or (t.activity=='outing' and (t.stages or {}).travel and not (t.stages or {}).activity) then return t end
 end
+function A.auto_plan(s,c,allow,actions,kind)
+  local t=active_plan(s,c)
+  if not t or not allow or allow[t.npc]~=true or (s.npc_tasks or {})[c.day..':'..t.npc] or c.minute>=t.finish-5 or type(actions)~='table' then return nil end
+  local activity
+  if t.activity=='outing' then
+    if not (t.stages or {}).travel or (t.stages or {}).activity then return nil end
+    for _,a in ipairs({'relax','study','meal'}) do
+      if int(actions[a],1,1000) and (not kind or kinds[a]==kind) then activity=a; break end
+    end
+  elseif kinds[t.activity] and int(actions[t.activity],1,1000) and (not kind or kinds[t.activity]==kind) then activity=t.activity end
+  if activity then return {npc=t.npc,start=t.start,finish=t.finish,activity=activity} end
+end
 function A.holds_meeting(s,c,entries,allow,auto_leisure)
   local t=active_plan(s,c)
   if not t or not allow or allow[t.npc]~=true or (s.npc_tasks or {})[c.day..':'..t.npc] then return false end
   local total=0; for k in pairs(s.npc_tasks or {}) do if k:match('^'..c.day..':') then total=total+1 end end
   if total>=4 then return false end
-  if auto_leisure and A.leisure_plan(s,c,allow) then return true end
+  if type(auto_leisure)=='table' and A.auto_plan(s,c,allow,auto_leisure) then return true end
+  if auto_leisure==true and A.leisure_plan(s,c,allow) then return true end
   if t.activity=='outing' and not (t.stages or {}).travel then return false end
   for _,e in ipairs(entries or {}) do
     if entry(e) and e.player_station and e.npc==t.npc and c.minute>=e.start and c.minute<e.finish-5 and (t.activity==e.activity or t.activity=='any' or t.activity=='outing' and not (t.stages or {}).activity) then return true end
