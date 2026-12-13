@@ -58,9 +58,11 @@ local repair=Repair.new()
 local meeting_activity='any'
 local StationLife=require('lh_station_life')
 local Furniture=require('lh_furniture')
+local StationPrompt=require('lh_station_prompt')
 local Greetings=require('lh_greetings')
 local greetings=Greetings.new()
 local furniture=Furniture.new()
+local station_prompt=StationPrompt.new()
 local Terms=require('lh_terms')
 local Input=require('lh_input')
 local Zones=require('lh_zones')
@@ -117,6 +119,7 @@ local function release_mastery()
   Mastery.reset(mastery)
 end
 local function reset_session(reason)
+  StationPrompt.release(station_prompt,Game.station_prompt_read,Game.station_prompt_write); StationPrompt.reset(station_prompt)
   release_mastery()
   if lumos.owned then Lumos.release(lumos,Game.lumos_view(clock(),true),Game.lumos_radius) end; Lumos.reset(lumos); Lumos.reset_mode(lumos)
   if store.path then suspended=true end
@@ -131,6 +134,10 @@ local function commit(e)
   if suspended or not identity or restart_pending then return false end
   if C.natural_progress and e and not s.seen[e.id] then
     local c={day=e.day,minute=e.minute}
+    if C.academic_programme and not s.academy.start and e.kind=='presence' then local start=Terms.start(s,c); if start then commit(start) end end
+    if C.practical_assignments and s.academy.completed and (e.kind=='spell' or e.kind=='craft' or e.kind=='beast_care') and e.subject then
+      for _,offer in ipairs(Magic.advanced(s,c,C)) do if offer.subject==e.subject then commit(offer); break end end
+    end
     local job=Contracts.source(e)
     if C.daily_contracts and job then
       for _,offer in ipairs(Contracts.offers(s,c,C)) do if offer.subject==job then commit(offer); break end end
@@ -295,11 +302,14 @@ local function tick()
         if req then
           if req.kind=='meeting_plan' and C.npc_life then local e=NPC.plan(s,c,req.npc,req.activity,C.persistent_npc_routines); if e then commit(e) else notify('Сегодня нет свободного времени для встречи') end
           elseif req.kind=='meeting_cancel' and C.npc_life then local e=NPC.cancel(s,c,req.npc); if e then commit(e) end
-          elseif req.kind=='field_offer' and C.field_trips then local e=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,C.school_expeditions,C.broom_field_trips,C.mount_field_trips); if e then commit(e); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0} end
+          elseif req.kind=='field_offer' and C.field_trips and snap then local e=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,C.school_expeditions,C.broom_field_trips,C.mount_field_trips); if e then commit(e); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0} end
           elseif req.kind=='field_cancel' and C.field_trips then local e=Field.cancel(Field.active(s,c),c,store.count+1); if e then commit(e); Field.reset(field) end
           elseif req.kind=='wage_claim' and C.experimental_native_wages and store.path and not store.locked then local _,msg=Wages.claim(s,c,Game.wage_view(C),commit,function(view,amount) return Game.wage_credit(C,view,amount) end,clock,function(view,amount) return Game.wage_preflight(C,view,amount) end); notify(msg) end
         end
       end
+    end
+    if station_prompt.owned or (C.experimental_native_station_prompts and next(C.native_station_prompts or {})) then
+      StationPrompt.tick(station_prompt,identity~=nil and not suspended and not restart_pending and C.experimental_native_station_prompts==true,os.time(),function() return Game.station_prompt_select(C) end,Game.station_prompt_read,Game.station_prompt_write)
     end
     if C.experimental_furniture and identity and not suspended and (furniture.request or furniture.owned) then
       local msg=Furniture.poll(furniture,Game.furniture_view(),os.time()); if msg then notify(msg) end

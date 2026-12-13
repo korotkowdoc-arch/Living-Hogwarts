@@ -58,13 +58,13 @@ function P.claim(s,c,view,persist,dispatch,now,preflight)
   if receipt and persist(receipt)==true then return true,'Получено игровых монет: '..intent.amount end
   return false,'Выплата зарезервирована, результат не подтверждён; повтор заблокирован'
 end
-function P.lines(s,c,enabled)
+function P.lines(s,c,enabled,debug)
   local earned,paid,reserved=0,0,0
   for _,w in pairs(s.wages) do
     if w.status=='earned' and c.day>=w.day and c.day-w.day<=6 then earned=earned+w.amount
     elseif w.status=='paid' then paid=paid+w.amount
     elseif w.status=='reserved' then reserved=reserved+w.amount end
   end
-  return {'Заработано за доступные семь дней: '..earned,'Подтверждённые выплаты всего: '..paid,'Неопределённые выплаты (не повторяются): '..reserved,'Лимит сегодня: '..(s.wage_daily[c.day] or 0)..'/150',enabled and 'Ctrl+F12 — получить одну заработанную выплату. Нужен привязанный профиль и настроенная валюта.' or 'Нативные выплаты выключены.'}
+  return {'Заработано за доступные семь дней: '..earned,'Подтверждённые выплаты всего: '..paid,'Неопределённые выплаты (не повторяются): '..reserved,'Лимит сегодня: '..(s.wage_daily[c.day] or 0)..'/150',enabled and (debug and 'Ctrl+F12 — отладочная выплата.' or 'Выплата через подтверждённую авторскую реплику. Нужен привязанный профиль и настроенная валюта.') or 'Нативные выплаты выключены.'}
 end
 return P

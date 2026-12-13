@@ -54,10 +54,10 @@ function T.apply(s,e)
   if t.level==3 then t.completed=true end
   return true
 end
-function T.lines(s,c)
+function T.lines(s,c,cfg)
   local t=s.academy
-  if not t.start then return {'Учебная программа ещё не начата. Ctrl+F7 — начать авторскую программу.'} end
-  if t.completed then return {'Авторская программа Living Hogwarts окончена.','Доступны свободные занятия, профессии и путешествия.','Дополнительные задания исследователя и лётчика — Ctrl+F1, если включены соответствующие наблюдатели.','Это не изменение сюжетного статуса героя.'} end
+  if not t.start then return {cfg and cfg.developer_shortcuts and 'Учебная программа ещё не начата. Ctrl+F7 — отладочный запуск.' or 'Учебная программа начинается с подтверждённого посещения занятия.'} end
+  if t.completed then return {'Авторская программа Living Hogwarts окончена.','Доступны свободные занятия, профессии и путешествия.','Доступные профессиональные занятия учитываются по реальным игровым действиям.','Это не изменение сюжетного статуса героя.'} end
   local r=T.report(s,c)
   local a={'Этап '..r.stage..'/3 · дней '..r.elapsed..'/'..r.required}
   for _,v in ipairs(r.subjects) do a[#a+1]=T.names[v.id]..': '..v.actual..'/'..v.required end

@@ -99,7 +99,7 @@ function P.completions(s,c)
   return out
 end
 function P.lines(s,c,cfg)
-  local out={'Срок: семь игровых дней с момента принятия. Ctrl+F1 — принять доступные проекты. Награды относятся к Living Hogwarts.'}
+  local out={cfg.developer_shortcuts and 'Срок: семь игровых дней. Ctrl+F1 — отладочное принятие.' or 'Срок: семь игровых дней с начала соответствующей деятельности.'}
   for _,job in ipairs(P.order) do
     local spec=P.specs[job]; local t=s.projects[job]
     if t and c.day<=t.finish then

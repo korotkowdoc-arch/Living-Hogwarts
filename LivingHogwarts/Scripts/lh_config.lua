@@ -51,7 +51,9 @@ return {
   currency=nil, -- exact {item=...,holder=...,variation=...} verified on installed game
   experimental_native_wages=false, -- Ctrl+F12, requires persistent profile and verified currency/reason
   wage_reward_reason=nil, -- exact native EInventoryChangeReason for rewards; never guess
-  experimental_furniture=false, -- F3, separate test save
+  experimental_furniture=false, -- developer-only direct dispatch, separate test save
+  experimental_native_station_prompts=false, -- allow native interaction on exact tested station, no custom menu
+  native_station_prompts={}, -- exact station -> {permission=verified old PIP,callout=verified GetInteractionText(),action=verified SocialAction ID}; must match native available option
   experimental_auto_furniture=false, -- discover own bed / native chair predicates; explicit overrides take precedence
   furniture_actions={}, -- full Station name -> {kind='seat',action=146}; own bed: kind='bed',action=143; verified study/meal actions
   player_station_actions={}, -- optional verified study/meal IDs for automatic native station selection

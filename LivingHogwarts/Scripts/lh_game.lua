@@ -1212,6 +1212,82 @@ function G.furniture_select(cfg)
     if player then return furniture_selection(cfg,player) end
   end)
 end
+-- Native UI_DB_Library returns the actual choices for this station. Do not
+-- unlock a station without the exact authored action and existing callout.
+local function station_native_option(sc,p,expected)
+  return safe(function()
+    local db=StaticFindObject('/Script/Phoenix.Default__UI_DB_Library')
+    local enums=StaticFindObject('/Script/Phoenix.Default__SocialEnumsBlueprintLibrary')
+    if not valid(db) or not valid(enums) then return false end
+    local action=G.item_id(enums:GetSocialActionTypeNameFromID(expected.action))
+    if not action then return false end
+    local out={}
+    if db:GetSocialActionChoicesBP(out,sc,p)~=true then return false end
+    local list=out.StationQueryData; local matches=0
+    local function inspect(entry)
+      if type(entry)=='userdata' then entry=safe(function() return entry:get() end) or entry end
+      if entry and entry.StationValid==true and entry.ConnectionIndex==expected.index and G.item_id(entry.SocialAction)==action then matches=matches+1 end
+    end
+    if type(list)=='table' then for _,entry in pairs(list) do inspect(entry) end
+    elseif type(list)=='userdata' then list:ForEach(function(_,entry) inspect(entry) end)
+    else return false end
+    return matches==1
+  end)==true
+end
+function G.station_prompt_read(expected)
+  return safe(function()
+    local player=G.player()
+    if not valid(player) or player:GetFullName()~=expected.actor then return nil end
+    local found
+    for _,o in ipairs(FindAllOf('Station') or {}) do
+      if valid(o) and o:GetFullName()==expected.name and o:GetFullName():match(' (%S+)%.PersistentLevel%.')==expected.map then
+        local sc=o:GetStationComponent()
+        if not valid(sc) or sc:GetFullName()~=expected.key or found then return nil end
+        found=sc
+      end
+    end
+    if not valid(found) then return nil end
+    local a,b=pos(player),found:GetConnectionStartTransform(expected.index).Translation
+    local near=(a.x-b.X)^2+(a.y-b.Y)^2+(a.z-b.Z)^2<=300^2
+    return {actor=expected.actor,map=expected.map,key=expected.key,name=expected.name,kind=expected.kind,action=expected.action,index=expected.index,callout=found:GetInteractionText(),permission=found.PIP,vacant=vacant_station(found),near=near},found
+  end)
+end
+function G.station_prompt_select(cfg)
+  return safe(function()
+    local p=free_player(false)
+    local ui=FindFirstOf('UIManager'); local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics')
+    if not valid(p) or not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or not valid(gs) or gs:IsGamePaused(p)~=false then return nil end
+    local allow=cfg.native_station_prompts or {}
+    if not next(allow) then return nil end
+    local t=furniture_selection(cfg,p)
+    local spec=t and allow[t.name]
+    if type(spec)~='table' or type(spec.callout)~='number' or spec.callout~=math.floor(spec.callout) or (spec.permission~=0 and spec.permission~=1) or t.action~=spec.action then return nil end
+    local v=G.station_prompt_read(t)
+    if not v or v.callout~=spec.callout or v.permission~=spec.permission or v.vacant~=true or v.near~=true then return nil end
+    for _,o in ipairs(FindAllOf('Station') or {}) do
+      if valid(o) and o:GetFullName()==t.name then
+        local sc=o:GetStationComponent()
+        if valid(sc) and sc:GetFullName()==t.key and sc:IsStationActive()==true and station_native_option(sc,p,t) then v.option=true; return v end
+      end
+    end
+  end)
+end
+function G.station_prompt_write(expected,value)
+  return safe(function()
+    local v=G.station_prompt_read(expected)
+    if not v or v.permission~=expected.permission or v.callout~=expected.callout or v.vacant~=true or (value~=0 and value~=1 and value~=3) then return nil end
+    local p=G.player()
+    for _,o in ipairs(FindAllOf('Station') or {}) do
+      if valid(o) and o:GetFullName()==expected.name then
+        local sc=o:GetStationComponent()
+        if not valid(sc) or sc:GetFullName()~=expected.key or sc.PIP~=expected.permission then return nil end
+        if value==3 and (not free_player(false) or sc:IsStationActive()~=true or v.near~=true or not station_native_option(sc,p,expected)) then return nil end
+        sc.PIP=value
+        return sc.PIP
+      end
+    end
+  end)
+end
 local function furniture_ui_ready()
   local ui=FindFirstOf('UIManager'); local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics'); local player=G.player()
   return valid(ui) and ui:IsAsyncScreenLoadInProgress()==false and valid(gs) and valid(player) and gs:IsGamePaused(player)==false

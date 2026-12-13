@@ -54,9 +54,9 @@ function C.hint(t,rows)
   local side=type(a)=='number' and a==a and math.abs(a)<=180 and (math.abs(a)<20 and 'прямо' or a>0 and ('правее '..math.floor(a)..'°') or ('левее '..math.floor(-a)..'°')) or 'ориентир'
   return 'Существо: '..t.species..' #'..t.npc..' | '..math.floor(found.distance)..' м, '..side
 end
-function C.lines(s,c)
+function C.lines(s,c,cfg)
   local t=s.care_jobs[c.day]
-  if not t then return 'Ctrl+F1 в виварии — выбрать находящееся рядом существо для ухода.' end
+  if not t then return cfg and cfg.developer_shortcuts and 'Ctrl+F1 — отладочный выбор существа.' or 'Покорми или вычеши существо в виварии, чтобы начать уход.' end
   return 'Уход за '..t.species..' #'..t.npc..': '..(t.status=='done' and 'выполнен' or ('кормление '..(t.feed and 'да' or 'нет')..' | вычёсывание '..(t.brush and 'да' or 'нет')))
 end
 return C

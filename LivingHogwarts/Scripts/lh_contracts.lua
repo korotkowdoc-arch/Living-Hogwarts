@@ -69,13 +69,13 @@ function C.completions(s,c)
   end
   return out
 end
-function C.status(s,c)
+function C.status(s,c,cfg)
   local lines={}
   for _,job in ipairs(C.order) do
     local t=s.contracts[key(c.day,job)]
     if t then lines[#lines+1]=C.specs[job].label..' — '..count(t.progress)..'/'..t.need..(t.status=='done' and ' (готово)' or '') end
   end
-  if #lines==0 then lines[1]='Нет принятых заданий. Ctrl+F1 — взять задания дня.' end
+  if #lines==0 then lines[1]=cfg and cfg.developer_shortcuts and 'Нет принятых заданий. Ctrl+F1 — отладочное принятие.' or 'Рабочие задания появляются при соответствующей деятельности.' end
   return lines
 end
 return C

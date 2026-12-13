@@ -1,6 +1,10 @@
 -- Copy to lh_user_config.lua and override only what you want to change.
 return {
-  -- profile_path='D:/HogwartsProfiles/student.lh3',
+  -- developer_shortcuts=true, -- development only, never required for normal play
+  -- profile_path='D:/HogwartsProfiles/student.lh3', -- explicit debug binding
+  -- experimental_native_station_prompts=true,
+  -- native_station_prompts={}, -- exact station permissions/callout/action, verify on installed build
+  -- native_dialogue_actions={}, -- authored native choices, no vanilla choice remapping
   -- experimental_companion_actions=true,
   -- experimental_conversation_actions=true,
   -- experimental_meal_actions=true,

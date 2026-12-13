@@ -18,6 +18,7 @@ function N.capture(n,c,view,identity,raw,cfg,wall)
   local req=N.match(cfg,view,raw)
   if not req then return false end
   if n.pending or not c or not identity or type(view.actor)~='string' or type(view.map)~='string' then return true end
+  if n.day~=c.day then n.day=c.day; n.used={} end
   n.used=n.used or {}
   local key=c.day..':'..raw.npc..':'..raw.conversation..':'..raw.choice
   if n.used[key] then return true end

@@ -55,25 +55,25 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
     lesson[#lesson+1]=sub[2]..': XP '..q.xp..', уровень '..Core.level(s,sub[1])..current
     if sub[1]~='astronomy' then lesson[#lesson+1]='  Квалификация '..q.tier..'/3, практикумы '..q.days..'/'..math.min(9,q.required_days) end
   end
-  if s.academy.completed then lesson[#lesson+1]='Ctrl+F7 — принять свободные практикумы, без обязательных уроков.' end
+  if s.academy.completed then lesson[#lesson+1]=cfg.developer_shortcuts and 'Ctrl+F7 — отладочное принятие свободных практикумов.' or 'Свободные практикумы начинаются при реальной практике.' end
   lesson[#lesson+1]='Изучено созвездий: '..count(s.constellations)
   pages[#pages+1]=page('Учёба и мастерство',lesson)
   local mastery=Mastery.lines(s)
   mastery[#mastery+1]=cfg.experimental_magic_mastery and 'Экспериментальный нативный коэффициент включён (не в дуэлях).' or 'Нативное влияние на перезарядку отключено.'
   if cfg.experimental_individual_cooldowns then mastery[#mastery+1]=cfg.experimental_magic_mastery and 'Индивидуальные эффекты блокируются общим коэффициентом.' or 'Индивидуальные эффекты: только настроенные игровые чары, один подтверждённый результат на применение.' end
   mastery[#mastery+1]='Люмос: '..s.lumos_total..' дней практики | ранг '..Lumos.rank(s)..'/3'..(cfg.experimental_lumos_radius and ' | экспериментальный радиус света +'..(10*Lumos.rank(s))..'%' or '')
-  if cfg.experimental_lumos_radius and cfg.lumos_manual_mode then mastery[#mastery+1]='Ctrl+L — обычный / усиленный Люмос при активном свете и открытом ранге.' end
+  if cfg.developer_shortcuts and cfg.experimental_lumos_radius and cfg.lumos_manual_mode then mastery[#mastery+1]='Ctrl+L — обычный / усиленный Люмос при активном свете и открытом ранге.' end
   local rr,rd,rt=Mastery.repair_rank(s)
   mastery[#mastery+1]='Репаро: '..rr..'/3 | восстановлений '..rt..' | дней практики '..rd..' (без изменения нативной силы)'
   pages[#pages+1]=page('Мастерство заклинаний',mastery)
   if cfg.school_assessments then
     local assessment=Classwork.lines(s,c,subjects)
     for _,sub in ipairs(subjects) do local v=s.supervised[c.day..':'..sub[1]]; if v then assessment[#assessment+1]=sub[2]..': результат в присутствии '..label(cfg,v.npc) end end
-    if cfg.experimental_teacher_dialogue then assessment[#assessment+1]='F11 — доступный авторский учебный диалог рядом с преподавателем.' end
+    if cfg.developer_shortcuts and cfg.experimental_teacher_dialogue then assessment[#assessment+1]='F11 — доступный авторский учебный диалог рядом с преподавателем.' end
     pages[#pages+1]=page('Зачёты и оценки',assessment)
   end
-  if cfg.academic_programme then pages[#pages+1]=page('Учебная программа',Terms.lines(s,c)) end
-  if cfg.school and cfg.school.experimental_navigation then pages[#pages+1]=page('Дорога на занятие',{'F7 — маршрут к точному игровому ориентиру кабинета.','Маршрут создаётся только при однозначном совпадении и отсутствии другого пути.'}) end
+  if cfg.academic_programme then pages[#pages+1]=page('Учебная программа',Terms.lines(s,c,cfg)) end
+  if cfg.developer_shortcuts and cfg.school and cfg.school.experimental_navigation then pages[#pages+1]=page('Дорога на занятие',{'F7 — маршрут к точному игровому ориентиру кабинета.','Маршрут создаётся только при однозначном совпадении и отсутствии другого пути.'}) end
   local relations={}
   for id,r in pairs(s.relationships) do
     local last=r.memory[#r.memory]
@@ -107,19 +107,19 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   if cfg.repair_jobs then
     local job=RepairJobs.current(s,c); local first=s.repair_jobs[c.day]; local route=s.repair_routes[c.day]
     local done=(first and first.status=='done' and 1 or 0)+(route and route.count or 0)
-    work[#work+1]='Восстановление: '..done..'/3 | '..(job and 'ожидается обычное Репаро на выбранном предмете' or 'F12 — найти следующий повреждённый предмет.')
+    work[#work+1]='Восстановление: '..done..'/3 | '..(job and 'ожидается обычное Репаро на выбранном предмете' or (cfg.developer_shortcuts and 'F12 — отладочный поиск.' or 'Обычное Репаро учитывается автоматически.'))
   end
-  if cfg.care_jobs then work[#work+1]=CareJobs.lines(s,c) end
+  if cfg.care_jobs then work[#work+1]=CareJobs.lines(s,c,cfg) end
   work[#work+1]='События мира, отмеченные рядом: '..count(s.world_events)
-  if cfg.experimental_world_event_routes then work[#work+1]='F9 — путь к ближайшему недавно загруженному событию, если маршрут свободен.' end
+  if cfg.developer_shortcuts and cfg.experimental_world_event_routes then work[#work+1]='F9 — путь к ближайшему недавно загруженному событию, если маршрут свободен.' end
   if cfg.broom_courses then
     local r=s.broom_courses[c.day]
-    work[#work+1]=r and ('Учебные полёты: '..r.count..'/3, лучшее время '..r.best..' сек.') or 'Учебные полёты: F4 на метле — маршрут из трёх реальных ориентиров; повторное F4 отменяет.'
+    work[#work+1]=r and ('Учебные полёты: '..r.count..'/3, лучшее время '..r.best..' сек.') or (cfg.developer_shortcuts and 'Учебные полёты: F4 — отладочный маршрут.' or 'Учебные трассы: штатные точки старта ещё не созданы.')
   end
   pages[#pages+1]=page('Профессии и исследования',work)
   if cfg.observe_journeys then pages[#pages+1]=page('Путевой журнал',Travel.lines(s)) end
   if cfg.broom_courses then
-    local races={'F4 на метле в пределах 25 м от доступного ориентира: повторяемый маршрут на время. Вдали от старта — обычная тренировка.'}
+    local races={cfg.developer_shortcuts and 'F4 на метле — отладочный маршрут на время.' or 'Лётные трассы требуют авторских игровых точек старта.'}
     local rows={}; for _,r in pairs(s.broom_records) do rows[#rows+1]=r end
     table.sort(rows,function(a,b) if a.start~=b.start then return a.start<b.start end return a.map..a.a..a.b..a.c<b.map..b.a..b.b..b.c end)
     for i=1,math.min(10,#rows) do local r=rows[i]; races[#races+1]=r.start..' → '..r.a..' → '..r.b..' → '..r.c..' | рекорд '..r.best..' сек. | попыток '..r.count end
@@ -148,18 +148,18 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
     local transport=not t.npc and ((cfg.broom_field_trips and ' / на метле' or '')..(cfg.mount_field_trips and ' / на ездовом существе' or '')) or ''
     field[#field+1]='Доберись пешком'..transport..', спешься и побудь у ориентира.'
   elseif s.field_daily[c.day] and not s.academy.completed and (not cfg.school_expeditions or (s.field_counts[c.day] or 0)>=3) then field[#field+1]='Сегодняшнее поручение выполнено.'
-  else field[#field+1]='Нет активного поручения. Ctrl+F5 — взять.' end
+  else field[#field+1]=cfg.developer_shortcuts and 'Нет активного поручения. Ctrl+F5 — отладочный запуск.' or 'Нет активного полевого поручения.' end
   field[#field+1]='Посещено целей сегодня: '..(s.field_counts[c.day] or 0)..(cfg.school_expeditions and not s.academy.completed and '/3' or '')
   if cfg.school_expeditions and not s.academy.completed then
-    field[#field+1]=cfg.auto_expedition_legs and 'Учебная экспедиция: следующий доступный участок выбирается после прибытия автоматически, если состав участников не изменился.' or 'Учебная экспедиция: Ctrl+F5 — следующий доступный участок, каждый раз новый ориентир.'
+    field[#field+1]=cfg.auto_expedition_legs and 'Учебная экспедиция: следующий доступный участок выбирается после прибытия автоматически, если состав участников не изменился.' or 'Следующий участок — через авторский игровой диалог.'
   end
   if s.academy.completed then field[#field+1]='Свободные экспедиции: новая цель после каждой завершённой, без повторного зачёта того же места за день.' end
-  field[#field+1]='Ctrl+F3 — отменить активное поручение.'
-  if cfg.experimental_field_navigation then field[#field+1]='Ctrl+F5 при активном поручении — запросить путь, если другой маршрут не задан.' end
+  if cfg.developer_shortcuts then field[#field+1]='Ctrl+F3 — отладочная отмена.' end
+  if cfg.developer_shortcuts and cfg.experimental_field_navigation then field[#field+1]='Ctrl+F5 при активном поручении — запросить путь, если другой маршрут не задан.' end
   field[#field+1]='Все данные дневника относятся к Living Hogwarts.'
   pages[#pages+1]=page('Полевые поручения',field)
-  pages[#pages+1]=page('Рабочие задания дня',Contracts.status(s,c))
-  pages[#pages+1]=page('Заработок',Wages.lines(s,c,cfg.experimental_native_wages))
+  pages[#pages+1]=page('Рабочие задания дня',Contracts.status(s,c,cfg))
+  pages[#pages+1]=page('Заработок',Wages.lines(s,c,cfg.experimental_native_wages,cfg.developer_shortcuts))
   if cfg.npc_life and cfg.persistent_npc_routines then pages[#pages+1]=page('Привычки знакомых',Routines.lines(s,c,cfg.npc_labels)) end
   if cfg.experimental_npc_activities then
     local lines={'Физические занятия разрешённых учеников у настроенных станций. Запрос не равен выполнению; подтверждение требует фактического занятия места.'}
@@ -169,10 +169,10 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   end
   if cfg.weekly_projects then pages[#pages+1]=page('Долгосрочные проекты',Projects.lines(s,c,cfg)) end
   if npc_lines then
-    if cfg.experimental_npc_navigation then npc_lines[#npc_lines+1]='F8 — путь к текущему месту участника встречи или ближайшего свободного знакомого.' end
+    if cfg.developer_shortcuts and cfg.experimental_npc_navigation then npc_lines[#npc_lines+1]='F8 — путь к текущему месту участника встречи или ближайшего свободного знакомого.' end
     pages[#pages+1]=page('Знакомые поблизости',npc_lines)
     local plans=NPC.meetings(s,c,cfg); plans[#plans+1]=cfg.developer_shortcuts and 'Отладка: F5 — тип, Ctrl+F10 — план, Shift+F10 — отмена.' or 'Приглашения и отмена — через подтверждённые варианты штатного диалога.'
-    if cfg.experimental_meeting_companions then plans[#plans+1]='Сопровождение: для разрешённых знакомых при личном плане прогулки, учёбы или путешествия. Ctrl+F8 — ручное управление.' end
+    if cfg.experimental_meeting_companions then plans[#plans+1]='Сопровождение: для разрешённых знакомых при личном плане прогулки, учёбы или путешествия. Сопровождение зависит от доступности NPC.' end
     pages[#pages+1]=page('Встречи',plans)
   end
   return pages
