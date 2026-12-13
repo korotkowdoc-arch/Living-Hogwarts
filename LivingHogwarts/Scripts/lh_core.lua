@@ -285,16 +285,18 @@ function M.apply(s,e)
   elseif e.kind=='astronomy' then
     if e.subject~='astronomy' or not validid(e.reason) or s.constellations[e.reason] then return false,'invalid or duplicate constellation' end
     s.constellations[e.reason]=e.day; add(s.xp,'astronomy',5); add(s.points,s.house,2)
-  elseif e.kind=='field_offer' then
+  elseif e.kind=='field_offer' or e.kind=='field_offer_chain' then
     if not validid(e.reason) or not validid(e.spell) or not bounded(e.amount,40,1000) or not bounded(e.minute,0,1439) then return false,'invalid field target' end
     if (e.activity=='companion' and not validid(e.npc)) or (e.activity=='solo' and e.npc~=nil) or (e.activity~='companion' and e.activity~='solo') then return false,'invalid field companion' end
-    if (s.field_daily[e.day] and not s.academy.completed) or s.field_visits[e.day..':'..e.spell..':'..e.reason] or (s.field_trip and s.field_trip.day==e.day and s.field_trip.status=='active') then return false,'already assigned or visited today' end
-    s.field_trip={status='active',day=e.day,target=e.reason,map=e.spell,activity=e.activity,npc=e.npc,started=e.id,distance=e.amount,ordinal=(s.field_counts[e.day] or 0)+1}
+    local chain=e.kind=='field_offer_chain'
+    if chain and (s.academy.completed or (s.field_counts[e.day] or 0)>=3) then return false,'invalid school expedition leg' end
+    if (s.field_daily[e.day] and not s.academy.completed and not chain) or s.field_visits[e.day..':'..e.spell..':'..e.reason] or (s.field_trip and s.field_trip.day==e.day and s.field_trip.status=='active') then return false,'already assigned or visited today' end
+    s.field_trip={status='active',day=e.day,target=e.reason,map=e.spell,activity=e.activity,npc=e.npc,started=e.id,distance=e.amount,ordinal=(s.field_counts[e.day] or 0)+1,chain=chain}
   elseif e.kind=='field_cancel' then
     if not field_match(s.field_trip,e) then return false,'no matching field trip' end
     s.field_trip.status='cancelled'
   elseif e.kind=='field_done' then
-    if not field_match(s.field_trip,e) or (s.field_daily[e.day] and not s.academy.completed) or s.field_visits[e.day..':'..e.spell..':'..e.reason] or not bounded(e.amount,30,100000) or not bounded(e.score,15,100000) then return false,'invalid field completion' end
+    if not field_match(s.field_trip,e) or (s.field_daily[e.day] and not s.academy.completed and not s.field_trip.chain) or (s.field_trip.chain and (s.field_counts[e.day] or 0)>=3) or s.field_visits[e.day..':'..e.spell..':'..e.reason] or not bounded(e.amount,30,100000) or not bounded(e.score,15,100000) then return false,'invalid field completion' end
     s.field_trip.status='done'; s.field_daily[e.day]=true
     add(s.field_counts,e.day,1); s.field_visits[e.day..':'..e.spell..':'..e.reason]=true
     s.landmarks[e.spell..':'..e.reason]=e.day
