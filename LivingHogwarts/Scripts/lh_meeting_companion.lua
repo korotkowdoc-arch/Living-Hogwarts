@@ -2,8 +2,8 @@
 -- manager. Opt-in only, no spawning, quest companions or inferred consent.
 local A={}
 local eligible={walk=true,outing=true,adventure=true,study=true}
-function A.new() return {attempted={}} end
-function A.reset(a) a.attempted={}; a.day=nil; a.auto=nil end
+function A.new() return {attempted={},deferred={}} end
+function A.reset(a) a.attempted={}; a.deferred={}; a.day=nil; a.auto=nil end
 function A.manual(a) a.auto=nil end
 local function active(t,c)
   return t and t.day==c.day and t.status=='planned' and not t.evidence and c.minute>=t.start and c.minute<=t.finish and eligible[t.activity]==true
@@ -29,7 +29,7 @@ function A.candidate(state,c,rows,allow)
 end
 -- step returns a request, never alters companion state by itself.
 function A.step(a,state,c,companion,rows,allow,wall,enabled)
-  if a.day~=c.day then a.day=c.day; a.attempted={} end
+  if a.day~=c.day then a.day=c.day; a.attempted={}; a.deferred={} end
   local auto=a.auto
   if auto then
     if companion.pending then return nil end
@@ -45,8 +45,12 @@ function A.step(a,state,c,companion,rows,allow,wall,enabled)
   local t=A.candidate(state,c,rows,allow)
   if not t then return nil end
   local key=t.day..':'..t.npc
-  if a.attempted[key] then return nil end
+  if a.attempted[key] or (a.deferred[key] and wall<a.deferred[key]) then return nil end
   return {action='join',npc=t.npc,day=t.day,key=key}
+end
+function A.defer(a,req,wall)
+  if req.action=='join' then a.deferred[req.key]=wall+30
+  elseif req.action=='leave' and a.auto then a.auto.wall=wall end
 end
 function A.result(a,req,accepted,wall)
   if req.action=='join' then
