@@ -31,6 +31,7 @@ return {
   experimental_npc_activities=false, -- native finite station task, explicit author-approved non-story students only
   npc_activity_students={}, -- exact IDs -> true; empty denies all
   experimental_npc_auto_leisure=false, -- discover actual lounge chairs, still requires explicit permitted student IDs
+  npc_auto_station_actions={relax=146}, -- optional verified study/meal social action IDs enable automatic paired stations
   npc_leisure_windows={{720,840},{1080,1320}}, -- lunch and evening, not native timetable
   npc_leisure_duration=20, npc_leisure_speed=0, -- historical API args; verify duration and speed semantics in-game
   npc_daily_activities={} , -- ordered entries: id,npc,activity,start,finish,station,action,connection,duration,speed; optional player_station component
