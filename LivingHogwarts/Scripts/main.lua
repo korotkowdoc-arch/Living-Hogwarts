@@ -527,7 +527,7 @@ key('F12',function()
   if C.experimental_native_wages then
     local c=clock(); local current=Game.identity()
     if not c or not current or suspended or restart_pending or store.locked or not store.path or current.name~=identity.name or current.house~=identity.house then notify('Для выплаты нужен активный сохранённый профиль'); return end
-    local _,msg=Wages.claim(s,c,Game.wage_view(C),commit,function(view,amount) return Game.wage_credit(C,view,amount) end,clock)
+    local _,msg=Wages.claim(s,c,Game.wage_view(C),commit,function(view,amount) return Game.wage_credit(C,view,amount) end,clock,function(view,amount) return Game.wage_preflight(C,view,amount) end)
     notify(msg); return
   end
   notify(string.format('Мастерство: зельевар %d | травник %d | торговец %d',Core.career_rank(s,'potions'),Core.career_rank(s,'herbology'),Core.career_rank(s,'trade')))
