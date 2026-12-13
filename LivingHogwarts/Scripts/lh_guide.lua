@@ -91,6 +91,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   work[#work+1]='Полёты: '..s.flight.metres..' м'
   work[#work+1]='Разных восстановленных объектов: '..count(s.repairs)
   work[#work+1]='События мира, отмеченные рядом: '..count(s.world_events)
+  if cfg.experimental_world_event_routes then work[#work+1]='F9 — путь к ближайшему недавно загруженному событию, если маршрут свободен.' end
   if cfg.broom_courses then
     local r=s.broom_courses[c.day]
     work[#work+1]=r and ('Учебные полёты: '..r.count..'/3, лучшее время '..r.best..' сек.') or 'Учебные полёты: F4 на метле — маршрут из трёх реальных ориентиров; повторное F4 отменяет.'
