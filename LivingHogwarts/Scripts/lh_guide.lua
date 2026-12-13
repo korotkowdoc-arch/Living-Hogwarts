@@ -126,6 +126,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
     if cfg.experimental_npc_navigation then npc_lines[#npc_lines+1]='F8 — путь к текущему месту участника встречи или ближайшего свободного знакомого.' end
     pages[#pages+1]=page('Знакомые поблизости',npc_lines)
     local plans=NPC.meetings(s,c,cfg); plans[#plans+1]='F5 — выбрать занятие; Ctrl+F10 после взаимодействия — личный план встречи (не обещание NPC).'
+    if cfg.experimental_meeting_companions then plans[#plans+1]='Сопровождение: для разрешённых знакомых при личном плане прогулки, учёбы или путешествия. Ctrl+F8 — ручное управление.' end
     pages[#pages+1]=page('Встречи',plans)
   end
   return pages
