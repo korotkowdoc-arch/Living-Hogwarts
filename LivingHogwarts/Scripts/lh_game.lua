@@ -816,6 +816,44 @@ function G.wait_until_morning(minutes,expected)
     return true
   end)==true
 end
+function G.event_location(o)
+  return safe(function()
+    local p=G.player()
+    if not valid(p) or not valid(o) then return nil end
+    local id=G.item_id(o:GetLocatorName()); local actor=o:GetFullName()
+    local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
+    if not id or not map or actor:match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    local a,b=pos(p),pos(o)
+    local d=math.sqrt((a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2)/100
+    if d~=d or d>500 then return nil end
+    return {id=id,actor=actor,player=p:GetFullName(),map=map,distance=d}
+  end)
+end
+function G.event_locations()
+  local rows={}
+  for _,o in ipairs(FindAllOf('WorldEventLocationActor') or {}) do
+    local v=G.event_location(o); if v then rows[#rows+1]=v end
+  end
+  return rows
+end
+function G.event_route(expected)
+  return safe(function()
+    local player=free_player(false)
+    local ui=FindFirstOf('UIManager'); local managers=FindAllOf('PathNavigationManager') or {}
+    if not player or not expected or not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or #managers~=1 or not valid(managers[1]) or managers[1].PathTargetType~=0 then return false end
+    local target=nil
+    for _,o in ipairs(FindAllOf('WorldEventLocationActor') or {}) do
+      local v=G.event_location(o)
+      if v and v.id==expected.id then
+        if target or v.actor~=expected.actor or v.player~=expected.player or v.map~=expected.map or v.distance<5 or v.distance>200 then return false end
+        target=o
+      end
+    end
+    if not valid(target) or managers[1].PathTargetType~=0 then return false end
+    managers[1]:SetStaticPathTarget(target:K2_GetActorLocation())
+    return managers[1].PathTargetType==1
+  end)==true
+end
 function G.world_event_context(o)
   return safe(function()
     local p=G.player()
