@@ -98,6 +98,10 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   work[#work+1]='Посещённые ориентиры: '..count(s.landmarks)
   work[#work+1]='Полёты: '..s.flight.metres..' м'
   work[#work+1]='Разных восстановленных объектов: '..count(s.repairs)
+  if cfg.repair_jobs then
+    local job=s.repair_jobs[c.day]
+    work[#work+1]=job and ('Восстановление: '..(job.status=='done' and 'выполнено' or 'ожидается обычное Репаро на выбранном предмете')) or 'F12 — найти повреждённый предмет для поручения по восстановлению.'
+  end
   work[#work+1]='События мира, отмеченные рядом: '..count(s.world_events)
   if cfg.experimental_world_event_routes then work[#work+1]='F9 — путь к ближайшему недавно загруженному событию, если маршрут свободен.' end
   if cfg.broom_courses then
