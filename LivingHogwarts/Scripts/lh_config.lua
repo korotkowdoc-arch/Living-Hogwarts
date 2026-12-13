@@ -24,6 +24,9 @@ return {
   academic_programme=true,
   npc_life=true,
   observe_npc_routines=true, -- nearby known NPC station history, read-only, session-only
+  experimental_npc_activities=false, -- native finite station task, explicit author-approved non-story students only
+  npc_activity_students={}, -- exact IDs -> true; empty denies all
+  npc_daily_activities={}, -- ordered entries: id,npc,activity,start,finish,station,action,connection,duration,speed; optional player_station component
   persistent_npc_routines=true, -- max eight observations/day in profile; infer meeting window after three distinct days
   experimental_npc_navigation=false, -- F8: explicit waypoint to actual available NPC; never override active route
   observe_world_events=true,
