@@ -50,6 +50,7 @@ local furniture=Furniture.new()
 local Terms=require('lh_terms')
 local Input=require('lh_input')
 local Zones=require('lh_zones')
+local Classwork=require('lh_classwork')
 local guide_input=Input.new()
 local station_life=StationLife.new()
 local guide_index=0
@@ -98,6 +99,8 @@ local function commit(e)
     return false
   end
   if e.kind=='presence' then notify('Посещение занятия зачтено: +2 балла факультету')
+  elseif e.kind=='classwork' then log('Verified classroom result: '..e.subject..' '..e.spell)
+  elseif e.kind=='class_grade' then notify('Зачёт Living Hogwarts: '..e.score..'/100 | +2 балла факультету')
   elseif e.kind=='practice' then log('Verified player spell attempt: '..e.spell)
   elseif e.kind=='encounter' then log('Observed encounter: '..e.npc)
   elseif e.kind=='interaction' then log('NPC interaction: '..e.npc)
@@ -136,6 +139,24 @@ local function commit(e)
   elseif e.kind=='meal_observed' then log('Completed player food animation: '..e.activity)
   elseif e.kind=='social' and e.activity=='study' then notify('Практика в компании: '..e.npc..' | доверие +2 (Living Hogwarts)')
   elseif e.kind=='social' and e.activity=='walk' then notify('Совместная прогулка: '..e.npc..' | доверие +2 (Living Hogwarts)') end
+  -- Classroom evidence is sampled synchronously after a verified source event.
+  -- No cached position or source from another character is accepted.
+  if C.school_assessments then
+    local sub=Classwork.source(e)
+    if sub and not s.academy.completed then
+      local proof=safe('classroom evidence',function()
+        local c=clock(); local current=Game.identity()
+        if not c or not current or current.name~=identity.name or current.house~=identity.house then return nil end
+        local lesson=Core.active(c,s)
+        if not lesson or lesson[3]~=sub then return nil end
+        return Classwork.evidence(s,e,c,Game.snapshot(c,C),lesson,C.school)
+      end)
+      if proof then commit(proof) end
+    elseif e.kind=='classwork' or e.kind=='presence' then
+      local grade=Classwork.grade(s,{day=e.day,minute=e.minute},e.subject)
+      if grade then commit(grade) end
+    end
+  end
   -- Report verified outing progress only after its journal event commits.
   local meeting=e.npc and s.meetings[e.day..':'..e.npc]
   if meeting and meeting.activity=='outing' and meeting.status=='planned' and meeting.stages and not meeting.evidence then
@@ -189,6 +210,10 @@ local function tick()
         if NPC.scan_due(people,snap) then NPC.update(people,snap,Game.nearby_npcs(snap,s.relationships,C)) end
         for _,msg in ipairs(NPC.alerts(people,s,snap,C)) do notify(msg) end
       end
+    end
+    if C.school_assessments and identity and not suspended and not s.academy.completed then
+      local l=Core.active(c,s)
+      if l then local e=Classwork.grade(s,c,l[3]); if e then commit(e) end end
     end
     if C.academic_programme and identity and not suspended then
       local e=Terms.advance(s,c); if e then commit(e) end
