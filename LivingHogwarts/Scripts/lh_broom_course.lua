@@ -90,7 +90,7 @@ function B.start_race(b,v,landmarks,records)
 end
 -- A fixed course is authored against actual available landmarks, not generated from the nearest points.
 function B.arm(b,v,entry,landmarks)
-  if b.run or b.ticket or not v or v.travel~='foot' or v.onfoot~=true or v.combat~=false or v.asleep~=false or not v.clock or not num(v.clock.stamp) or not num(v.wall) or type(v.actor)~='string' or type(v.map)~='string' or not pos(v.pos) or type(entry)~='table' or type(entry.anchors)~='table' or #entry.anchors~=4 then return false end
+  if b.run or b.ticket or not v or v.travel~='foot' or v.onfoot~=true or v.combat~=false or v.asleep~=false or not v.clock or not num(v.clock.stamp) or type(v.wall)~='number' or v.wall~=v.wall or v.wall<0 or v.wall>=10000000000 or type(v.actor)~='string' or type(v.map)~='string' or not pos(v.pos) or type(entry)~='table' or type(entry.anchors)~='table' or #entry.anchors~=4 then return false end
   local rows,counts={},{}
   for _,l in ipairs(landmarks or {}) do if target(l,v.map) then rows[l.id]=l; counts[l.id]=(counts[l.id] or 0)+1 end end
   local points,used={},{}
