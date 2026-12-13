@@ -102,6 +102,13 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
     work[#work+1]=r and ('Учебные полёты: '..r.count..'/3, лучшее время '..r.best..' сек.') or 'Учебные полёты: F4 на метле — маршрут из трёх реальных ориентиров; повторное F4 отменяет.'
   end
   pages[#pages+1]=page('Профессии и исследования',work)
+  if cfg.broom_courses then
+    local races={'F4 на метле в пределах 25 м от доступного ориентира: повторяемый маршрут на время. Вдали от старта — обычная тренировка.'}
+    local rows={}; for _,r in pairs(s.broom_records) do rows[#rows+1]=r end
+    table.sort(rows,function(a,b) if a.start~=b.start then return a.start<b.start end return a.map..a.a..a.b..a.c<b.map..b.a..b.b..b.c end)
+    for i=1,math.min(10,#rows) do local r=rows[i]; races[#races+1]=r.start..' → '..r.a..' → '..r.b..' → '..r.c..' | рекорд '..r.best..' сек. | попыток '..r.count end
+    pages[#pages+1]=page('Лётные соревнования',races)
+  end
   local ledger={'Подтверждённые продажи сегодня: '..(s.trade_daily_count[c.day] or 0),'Выручка сегодня: '..(s.trade_daily[c.day] or 0)}
   local total=0; local vendors={}
   for vendor,amount in pairs(s.trade) do total=total+amount; vendors[#vendors+1]={id=vendor,amount=amount} end
