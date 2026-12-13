@@ -10,6 +10,7 @@ local Terms=require('lh_terms')
 local Bonds=require('lh_bonds')
 local Classwork=require('lh_classwork')
 local Projects=require('lh_projects')
+local Mastery=require('lh_mastery')
 local subjects={{'charms','Заклинания'},{'defence','Защита'},{'transfiguration','Трансфигурация'},{'potions','Зельеварение'},{'herbology','Травология'},{'beasts','Уход за существами'},{'astronomy','Астрономия'}}
 local careers={{'potions','Зельевар'},{'herbology','Травник'},{'beasts','Смотритель существ'},{'trade','Торговец'},{'forage','Сборщик'},{'explorer','Исследователь'},{'flight','Полёты'},{'artificer','Мастер восстановления'}}
 local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт',meeting='Запланированная встреча',station_meeting='Совместное время у игровой станции',relax='Совместный отдых',kindness='Доброжелательная реплика',insult='Оскорбление',apology='Извинение',interest='Выражен личный интерес',withdraw='Отказ от личного интереса'}
@@ -49,6 +50,9 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   if s.academy.completed then lesson[#lesson+1]='Ctrl+F7 — принять свободные практикумы, без обязательных уроков.' end
   lesson[#lesson+1]='Изучено созвездий: '..count(s.constellations)
   pages[#pages+1]=page('Учёба и мастерство',lesson)
+  local mastery=Mastery.lines(s)
+  mastery[#mastery+1]=cfg.experimental_magic_mastery and 'Экспериментальный нативный коэффициент включён (не в дуэлях).' or 'Нативное влияние на перезарядку отключено.'
+  pages[#pages+1]=page('Мастерство заклинаний',mastery)
   if cfg.school_assessments then pages[#pages+1]=page('Зачёты и оценки',Classwork.lines(s,c,subjects)) end
   if cfg.academic_programme then pages[#pages+1]=page('Учебная программа',Terms.lines(s,c)) end
   if cfg.school and cfg.school.experimental_navigation then pages[#pages+1]=page('Дорога на занятие',{'F7 — маршрут к точному игровому ориентиру кабинета.','Маршрут создаётся только при однозначном совпадении и отсутствии другого пути.'}) end
