@@ -318,8 +318,11 @@ local function tick()
         if result and commit(result) then log('Native student station occupation verified: '..result.npc) end
       elseif not companion.pending and not companion.owned and NPCActivities.due(npc_activities,snap) then
         local entries={}; for _,e in ipairs(C.npc_daily_activities or {}) do entries[#entries+1]=e end
-        if C.experimental_npc_auto_leisure and not Core.active(c,s) and not NPC.has_active_meeting(s,c) then
-          for _,e in ipairs(Game.npc_leisure_entries(snap,C)) do entries[#entries+1]=e end
+        if C.experimental_npc_auto_leisure then
+          local plan=NPCActivities.leisure_plan(s,c,C.npc_activity_students)
+          if plan or (not Core.active(c,s) and not NPC.has_active_meeting(s,c)) then
+            for _,e in ipairs(Game.npc_leisure_entries(snap,C,plan)) do entries[#entries+1]=e end
+          end
         end
         local e=NPCActivities.select(npc_activities,s,snap,entries,C.npc_activity_students)
         if e then
@@ -378,7 +381,7 @@ local function tick()
     if C.experimental_meeting_companions and not npc_activities.pending and identity and not suspended and not restart_pending and snap and snap.travel=='foot' and snap.combat==false and snap.asleep==false then
       local rows=NPC.fresh(people,snap) and people.list or {}
       local now=os.time()
-      local station_plan=C.experimental_npc_activities and store.path and not store.locked and NPCActivities.holds_meeting(s,c,C.npc_daily_activities,C.npc_activity_students)
+      local station_plan=C.experimental_npc_activities and store.path and not store.locked and NPCActivities.holds_meeting(s,c,C.npc_daily_activities,C.npc_activity_students,C.experimental_npc_auto_leisure)
       local req=MeetingCompanion.step(meeting_companion,s,c,companion,rows,C.meeting_companion_npcs,now,C.npc_life and not station_plan)
       if req then
         local context=Game.companion_context(req.action=='join' and req.npc or nil,true,true)
