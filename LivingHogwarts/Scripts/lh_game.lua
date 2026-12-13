@@ -510,6 +510,38 @@ function G.wallet(cfg)
     return v and v.count or nil
   end)
 end
+-- Never guess currency IDs or the engine enum for a reward. Author must
+-- verify both on the installed game version before enabling this path.
+function G.wage_view(cfg)
+  return safe(function()
+    local player=free_player(true); local c=cfg.currency; local reason=cfg.wage_reward_reason
+    if not player or type(c)~='table' or type(reason)~='number' or reason~=math.floor(reason) or reason<0 or reason>255 or reason==20 or reason==21 or reason==22 then return nil end
+    if type(c.item)~='string' or type(c.holder)~='string' or type(c.variation)~='string' then return nil end
+    local ui=FindFirstOf('UIManager'); if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false then return nil end
+    local st=player:GetCharacterStateInfo(); if not valid(st) or st:IsDueling()~=false then return nil end
+    local character=player:GetCharacterID(); local item,holder,variation=FName(c.item),FName(c.holder),FName(c.variation)
+    if not G.currency_matches(cfg,item,holder,variation) then return nil end
+    local v=G.inventory_view(character,item,holder,variation,false); local id=G.identity()
+    if not v or not id then return nil end
+    v.actor=player:GetFullName(); v.profile=id.house..':'..id.name; v.reason=reason
+    return v
+  end)
+end
+function G.wage_credit(cfg,expected,amount)
+  return safe(function()
+    if not expected or type(amount)~='number' or amount~=math.floor(amount) or amount<1 or amount>150 then return nil end
+    local v=G.wage_view(cfg); local p=G.player()
+    if not v or not valid(p) or p:GetFullName()~=v.actor or v.actor~=expected.actor or v.profile~=expected.profile or v.key~=expected.key or v.count~=expected.count or v.reason~=expected.reason then return nil end
+    local lib=StaticFindObject('/Script/Phoenix.Default__InventoryManagerInterface')
+    if not valid(lib) then return nil end
+    local character=p:GetCharacterID(); local c=cfg.currency
+    local item,holder,variation=FName(c.item),FName(c.holder),FName(c.variation)
+    if lib:CanAddItem(character,item,holder,variation,amount)~=amount then return nil end
+    lib:AdjustCount(character,item,amount,v.reason,holder,variation,false,false,FName('None'),false,false,false)
+    local after=G.wage_view(cfg)
+    if after and after.actor==v.actor and after.profile==v.profile and after.key==v.key then return after.count end
+  end)
+end
 function G.food_matches(cfg,item,holder,variation)
   local id=G.item_id(item)
   local entry=id and type(cfg.food_items)=='table' and cfg.food_items[id]
