@@ -10,6 +10,7 @@ local Mastery=require('lh_mastery')
 local Wages=require('lh_wages')
 local Routines=require('lh_routines')
 local Teacher=require('lh_teacher')
+local BroomCourse=require('lh_broom_course')
 local function clamp(n,a,b) return math.max(a,math.min(b,n)) end
 local function validid(s) return type(s)=='string' and #s<=100 and s:match('^[%w_:%-%.]+$')~=nil end
 local function integer(x) return type(x)=='number' and x==math.floor(x) and math.abs(x)<1000000000 end
@@ -38,7 +39,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3},relax={2,1}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},assignment_advanced={},repairs={},repair_daily={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},dialogue_events={},dialogue_effects={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},field_counts={},field_visits={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},classwork={},class_grades={},projects={},project_completions={},mastery={},wages={},wage_daily={},npc_routines={},routine_daily={},bed_sleeps={},broom_courses={},supervised={},academy=Terms.new()}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},assignment_advanced={},repairs={},repair_daily={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},dialogue_events={},dialogue_effects={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},field_counts={},field_visits={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},classwork={},class_grades={},projects={},project_completions={},mastery={},wages={},wage_daily={},npc_routines={},routine_daily={},bed_sleeps={},broom_courses={},broom_records={},supervised={},academy=Terms.new()}
 end
 function M.active(c,s)
   if s and s.academy and s.academy.completed then return nil end
@@ -124,6 +125,7 @@ function M.apply(s,e)
     local lesson=M.active({weekday=(e.day+3)%7,minute=e.minute},s)
     local ok,err=Classwork.apply(s,e,lesson); if not ok then return false,err end
   elseif e.kind=='supervised' then
+    if not bounded(e.minute,0,1439) then return false,'invalid supervised time' end
     local lesson=M.active({weekday=(e.day+3)%7,minute=e.minute},s)
     local ok,err=Teacher.apply(s,e,lesson); if not ok then return false,err end
   elseif e.kind=='explore' then
@@ -288,11 +290,20 @@ function M.apply(s,e)
   elseif e.kind=='bed_sleep' then
     if e.id~='bed_sleep:'..e.day or e.reason~='own_bed' or e.amount~=60 or not bounded(e.minute,0,1439) or s.bed_sleeps[e.day] then return false,'invalid sleep result' end
     s.bed_sleeps[e.day]=e.minute
-  elseif e.kind=='broom_course' then
-    if e.reason~='three_landmarks' or not bounded(e.amount,200,50000) or not bounded(e.score,10,900) or not bounded(e.minute,0,1439) then return false,'invalid course result' end
+  elseif e.kind=='broom_course' or e.kind=='broom_race' then
+    if not bounded(e.amount,200,50000) or not bounded(e.score,10,900) or not bounded(e.minute,0,1439) then return false,'invalid course result' end
+    local record_key
+    if e.kind=='broom_race' then
+      if not validid(e.reason) or not e.reason:match('^map%d+$') or not validid(e.activity) or not validid(e.subject) or not validid(e.spell) or not validid(e.npc) or e.activity==e.subject or e.activity==e.spell or e.activity==e.npc or e.subject==e.spell or e.subject==e.npc or e.spell==e.npc then return false,'invalid race anchors' end
+      record_key=BroomCourse.key(e.reason,e.activity,e.subject,e.spell,e.npc)
+    elseif e.reason~='three_landmarks' then return false,'invalid course type' end
     local t=s.broom_courses[e.day] or {count=0,best=900,metres=0}
     if t.count>=3 then return false,'daily course cap' end
     t.count=t.count+1; t.best=math.min(t.best,e.score); t.metres=t.metres+e.amount; s.broom_courses[e.day]=t
+    if record_key then
+      local r=s.broom_records[record_key] or {map=e.reason,start=e.activity,a=e.subject,b=e.spell,c=e.npc,best=e.score,count=0}
+      r.count=r.count+1; r.best=math.min(r.best,e.score); r.last=e.score; s.broom_records[record_key]=r
+    end
     s.career.flight=(s.career.flight or 0)+3
   elseif e.kind=='world_seen' then
     if not validid(e.reason) then return false,'invalid world event' end
