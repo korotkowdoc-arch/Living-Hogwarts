@@ -18,12 +18,18 @@ function F.reset(f) f.previous=nil; f.metres=0; f.seconds=0; f.arrival=0; f.toke
 local function safe_foot(s)
   return s and s.clock and s.travel=='foot' and s.onfoot==true and s.combat==false and s.asleep==false and pos(s.pos)
 end
+local function safe_broom(s)
+  return s and s.clock and s.travel=='broom' and s.flight and type(s.flight.actor)=='string' and s.flight.force_landing==false and s.air_safe==true and pos(s.pos)
+end
+local function eligible(s,air,solo)
+  return safe_foot(s) or (air==true and solo~=false and safe_broom(s))
+end
 function F.active(state,c)
   local t=state.field_trip
   if t and t.day==c.day and t.status=='active' then return t end
 end
-function F.offer(state,c,s,landmarks,seq,expedition)
-  if not safe_foot(s) then return nil,'Поручение доступно только пешком вне боя' end
+function F.offer(state,c,s,landmarks,seq,expedition,air)
+  if not eligible(s,air,true) then return nil,'Поручение доступно только при безопасном управляемом перемещении' end
   if F.active(state,c) then return nil,'Уже есть активное поручение' end
   local chain=expedition==true and not state.academy.completed
   if chain and (state.field_counts[c.day] or 0)>=3 then return nil,'Три участка сегодняшней экспедиции уже пройдены' end
@@ -41,16 +47,16 @@ function F.offer(state,c,s,landmarks,seq,expedition)
     end
   end
   if not best then return nil,'Нет доступного ориентира поблизости; переместись в другую область' end
-  local npc=s.companion and s.companion.id
+  local npc=s.travel=='foot' and s.companion and s.companion.id
   if not id(npc) or dist(s.pos,s.companion and s.companion.pos)>700 then npc=nil end
   return {id='field_offer:'..c.day..':'..seq,kind=chain and 'field_offer_chain' or 'field_offer',day=c.day,minute=c.minute,reason=best.id,spell=map,activity=npc and 'companion' or 'solo',npc=npc,amount=math.floor(bestd/100)},nil,best
 end
 -- An accepted school expedition may advance automatically only after the
 -- preceding leg has actually been committed, with the same companion context.
-function F.next_leg(state,c,s,landmarks,seq,previous)
+function F.next_leg(state,c,s,landmarks,seq,previous,air)
   local t=state.field_trip
   if not previous or not t or t.started~=previous.started or t.day~=c.day or t.status~='done' or not t.chain or state.academy.completed or (state.field_counts[c.day] or 0)>=3 then return nil end
-  local e,msg,target=F.offer(state,c,s,landmarks,seq,true)
+  local e,msg,target=F.offer(state,c,s,landmarks,seq,true,air)
   if not e then return nil,msg end
   if e.activity~=t.activity or e.npc~=t.npc then return nil,'Состав участников изменился; следующий участок можно выбрать вручную' end
   return e,nil,target
@@ -62,8 +68,8 @@ end
 function F.arrival_candidate(t,s,target)
   return t and s and target and target.available==true and target.id==t.target and target.map==s.map and F.map_id(s.map)==t.map and dist(s.pos,target.pos)<=1200
 end
-function F.sample(f,t,s,target,live)
-  if not t or not safe_foot(s) or s.clock.day~=t.day or F.map_id(s.map)~=t.map then F.reset(f); return nil end
+function F.sample(f,t,s,target,live,air)
+  if not t or not eligible(s,air,t.activity=='solo') or s.clock.day~=t.day or F.map_id(s.map)~=t.map then F.reset(f); return nil end
   local token=t.day..':'..t.map..':'..t.target..':'..(t.npc or '')..':'..t.started
   if f.token~=token then F.reset(f); f.token=token end
   local function companion(v)
@@ -74,9 +80,13 @@ function F.sample(f,t,s,target,live)
     f.metres=0; f.seconds=0; f.arrival=0; return nil
   end
   local dt=s.clock.stamp-p.clock.stamp; local wall=s.wall-p.wall; local step=dist(p.pos,s.pos)
-  if dt<0 or dt>5 or wall<0 or wall>6 or step>2000 then f.metres=0; f.seconds=0; f.arrival=0; return nil end
+  local transition=p.travel~=s.travel
+  local limit=s.travel=='broom' and math.max(1500,wall*5500) or 2000
+  if dt<0 or dt>5 or wall<0 or wall>6 or (wall==0 and step>200) or step>limit or (transition and (air~=true or t.activity~='solo' or step>3000)) or (p.travel=='broom' and s.travel=='broom' and p.flight.actor~=s.flight.actor) then f.metres=0; f.seconds=0; f.arrival=0; return nil end
+  -- A verified mount/dismount does not add distance, but a short landing may preserve the trip.
+  if transition then f.arrival=0; return nil end
   if step>=10 and wall>0 then f.metres=f.metres+step/100; f.seconds=f.seconds+wall end
-  if live==true and F.arrival_candidate(t,s,target) and F.arrival_candidate(t,p,target) and f.metres>=30 and f.seconds>=15 then
+  if s.travel=='foot' and p.travel=='foot' and live==true and F.arrival_candidate(t,s,target) and F.arrival_candidate(t,p,target) and f.metres>=30 and f.seconds>=15 then
     f.arrival=f.arrival+wall
   else f.arrival=0 end
   if f.arrival>=6 then

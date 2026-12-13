@@ -9,10 +9,14 @@ function F.action(entry,flags,automatic)
   if type(entry)=='table' then
     if entry.kind=='bed' and flags.bed==true and flags.own==true and entry.action==143 then return entry end
     if entry.kind=='seat' and flags.chair==true and flags.sit==true and (entry.action==146 or entry.action==147 or entry.action==117) then return entry end
+    if entry.kind=='study' and flags.bed==false and flags.library==true and type(entry.action)=='number' and entry.action==math.floor(entry.action) and entry.action>=1 and entry.action<=1000 then return entry end
+    if entry.kind=='meal' and flags.bed==false and flags.dining==true and type(entry.action)=='number' and entry.action==math.floor(entry.action) and entry.action>=1 and entry.action<=1000 then return entry end
     return nil
   end
   if automatic~=true then return nil end
   if flags.bed==true and flags.own==true then return {kind='bed',action=143} end
+  if flags.bed==false and flags.library==true and type(flags.study_action)=='number' and flags.study_action==math.floor(flags.study_action) and flags.study_action>=1 and flags.study_action<=1000 then return {kind='study',action=flags.study_action} end
+  if flags.bed==false and flags.dining==true and type(flags.meal_action)=='number' and flags.meal_action==math.floor(flags.meal_action) and flags.meal_action>=1 and flags.meal_action<=1000 then return {kind='meal',action=flags.meal_action} end
   if flags.bed==false and flags.chair==true and flags.sit==true then return {kind='seat',action=146} end
 end
 function F.choose(rows,expected)
@@ -49,6 +53,8 @@ function F.poll(s,view,now)
     if r.mode=='enter' and view and view.key==r.target.key then
       s.owned=r.target; s.request=nil
       if r.target.kind=='bed' then s.sleep_confirmed=view.asleep==true; return s.sleep_confirmed and 'Сон подтверждён' or 'Кровать занята; сон пока не подтверждён' end
+      if r.target.kind=='study' then return 'Учебное место занято; результат учитывается по фактическому времени занятия' end
+      if r.target.kind=='meal' then return 'Обеденное место занято; приём пищи требует отдельного подтверждения' end
       return 'Занятие места подтверждено; поза не проверена'
     elseif r.mode=='exit' and view and view.key~=r.target.key then
       F.reset(s); return view.key==false and 'Выход с места подтверждён' or 'Игровая станция изменилась'

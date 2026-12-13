@@ -4,6 +4,16 @@ local A={}
 local kinds={study='library',meal='dining',relax='lounge'}
 local function id(v) return type(v)=='string' and #v<=65 and v:match('^[%w_:%-%.]+$')~=nil end
 local function int(v,a,b) return type(v)=='number' and v==math.floor(v) and v>=a and v<=b end
+function A.window(c,cfg)
+  if not c or type(c.minute)~='number' then return nil end
+  local actions=cfg.npc_auto_station_actions or {}
+  for _,w in ipairs(cfg.npc_leisure_windows or {}) do
+    if type(w)=='table' and int(w[1],0,1439) and int(w[2],w[1]+10,1439) and c.minute>=w[1] and c.minute<w[2]-5 then
+      local activity=w[3] or 'relax'
+      if kinds[activity] and int(actions[activity],1,1000) then return {start=w[1],finish=w[2],activity=activity} end
+    end
+  end
+end
 function A.new() return {attempted={},deferred={},day=nil,wall=nil,pending=nil} end
 function A.reset(a) a.attempted={}; a.deferred={}; a.day=nil; a.wall=nil; a.pending=nil end
 local function safe(v)

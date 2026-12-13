@@ -1075,6 +1075,18 @@ function G.furniture_view()
     return {actor=actor,map=map,key=valid(sc) and sc:GetFullName() or false,asleep=st:IsAsleep()}
   end)
 end
+-- Unknown UE4SS array shape is not proof of vacancy.
+local function vacant_station(sc)
+  return safe(function()
+    local users={}; sc:GetStationUsers(users)
+    local list=users.outStationUsers
+    local count=0
+    if type(list)=='table' then for _ in pairs(list) do count=count+1 end
+    elseif type(list)=='userdata' then list:ForEach(function() count=count+1 end)
+    else return false end
+    return count==0
+  end)==true
+end
 local function furniture_selection(cfg,player,expected)
   local v=G.furniture_view()
   if not v or v.key~=false then return nil end
@@ -1087,8 +1099,13 @@ local function furniture_selection(cfg,player,expected)
       if not valid(o) or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=v.map then return end
       local sc=o:GetStationComponent()
       if not valid(sc) or sc:IsStationActive()~=true then return end
+      if not vacant_station(sc) then return end
+      local prop=sc:GetPropType()
+      local library=({[4]=true,[5]=true,[54]=true,[60]=true})[prop]==true
+      local dining=({[18]=true,[23]=true,[24]=true,[25]=true,[61]=true,[62]=true})[prop]==true
+      local actions=cfg.player_station_actions or {}
       local entry=Furniture.action((cfg.furniture_actions or {})[o:GetFullName()],
-        {bed=sc:IsABed(),own=own and own.actor==o:GetFullName() or false,chair=safe(function() return sc:IsAChair() end),sit=safe(function() return sc:WillParticipateInSit() end)},cfg.experimental_auto_furniture)
+        {bed=sc:IsABed(),own=own and own.actor==o:GetFullName() or false,chair=safe(function() return sc:IsAChair() end),sit=safe(function() return sc:WillParticipateInSit() end),library=library,dining=dining,study_action=actions.study,meal_action=actions.meal},cfg.experimental_auto_furniture)
       if not entry then return end
       local kind=entry.kind
       local idx=sc:GetClosestConnection(player)
@@ -1112,8 +1129,8 @@ function G.furniture_select(cfg)
   end)
 end
 local function furniture_ui_ready()
-  local ui=FindFirstOf('UIManager')
-  return valid(ui) and ui:IsAsyncScreenLoadInProgress()==false
+  local ui=FindFirstOf('UIManager'); local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics'); local player=G.player()
+  return valid(ui) and ui:IsAsyncScreenLoadInProgress()==false and valid(gs) and valid(player) and gs:IsGamePaused(player)==false
 end
 local function furniture_dispatch(player,station,desired,action,index)
   local db=StaticFindObject('/Script/Phoenix.Default__UI_DB_Library')
@@ -1134,7 +1151,7 @@ function G.furniture_enter(cfg,expected)
     for _,o in ipairs(FindAllOf('Station') or {}) do
       if valid(o) and o:GetFullName()==t.name then
         local sc=o:GetStationComponent()
-        if valid(sc) and sc:GetFullName()==t.key and sc:IsStationActive()==true then
+        if valid(sc) and sc:GetFullName()==t.key and sc:IsStationActive()==true and vacant_station(sc) then
           return furniture_dispatch(player,sc,5,t.action,t.index)
         end
       end
@@ -1229,16 +1246,16 @@ function G.npc_leisure_entries(s,cfg,plan)
     if not valid(player) or player:GetFullName()~=s.actor then return {} end
     local player_sc=current_station(player)
     local c=s.clock; local start,finish
-    local activity=plan and plan.activity or 'relax'; local kinds={relax='lounge',study='library',meal='dining'}
+    local window=not plan and require('lh_npc_activities').window(c,cfg)
+    local activity=plan and plan.activity or window and window.activity
+    local kinds={relax='lounge',study='library',meal='dining'}
     local action=(cfg.npc_auto_station_actions or {})[activity]
     if type(action)~='number' or action~=math.floor(action) or action<1 or action>1000 or not kinds[activity] then return {} end
     if plan then
       if not s.station or s.station.kind~=kinds[activity] or not valid(player_sc) or player_sc:GetFullName()~=s.station.key then return {} end
       start,finish=plan.start,plan.finish
     elseif not free_player(false) or valid(player_sc) then return {} end
-    for _,w in ipairs(plan and {} or cfg.npc_leisure_windows or {}) do
-      if type(w)=='table' and type(w[1])=='number' and type(w[2])=='number' and c.minute>=w[1] and c.minute<w[2]-5 then start,finish=w[1],w[2]; break end
-    end
+    if window then start,finish=window.start,window.finish end
     if not start then return {} end
     local ids={}; for id,allowed in pairs(cfg.npc_activity_students or {}) do if allowed==true and type(id)=='string' and (not plan or plan.npc==id) then ids[#ids+1]=id end end
     table.sort(ids)
@@ -1261,7 +1278,7 @@ function G.npc_leisure_entries(s,cfg,plan)
               local tr=sc:GetConnectionStartTransform(idx); local at=tr.Translation
               local d=(np.x-at.X)^2+(np.y-at.Y)^2+(np.z-at.Z)^2
               local pd=(pp.x-at.X)^2+(pp.y-at.Y)^2+(pp.z-at.Z)^2
-              if d<=2500^2 and pd<=(plan and 350^2 or 3000^2) then choices[#choices+1]={station=station:GetFullName(),connection=idx,d=d} end
+              if d<=2500^2 and pd<=(plan and 350^2 or 3000^2) and vacant_station(sc) then choices[#choices+1]={station=station:GetFullName(),connection=idx,d=d} end
             end)
           end
           table.sort(choices,function(a,b) if a.d~=b.d then return a.d<b.d end return a.station<b.station end)
@@ -1307,14 +1324,7 @@ local function activity_prepare(s,e)
   local kinds={study='library',meal='dining',relax='lounge'}
   if not valid(sc) or sc:IsStationActive()~=true or sc:IsABed()~=false or activity_station_kind(sc)~=kinds[e.activity] or e.connection<0 or e.connection>=sc:GetNumConnections() then return nil end
   if valid(player_sc) and player_sc:GetFullName()==sc:GetFullName() then return nil end
-  local users={}; sc:GetStationUsers(users)
-  local list=users.outStationUsers
-  -- UE4SS versions differ in TArray out parameters: unknown is not vacant.
-  if type(list)~='table' and type(list)~='userdata' then return nil end
-  local count=0
-  if type(list)=='table' then for _ in pairs(list) do count=count+1 end
-  else list:ForEach(function() count=count+1 end) end
-  if count~=0 then return nil end
+  if not vacant_station(sc) then return nil end
   local tr=sc:GetConnectionStartTransform(e.connection); local at=tr.Translation
   local a,b=pos(p),pos(o)
   local function d(v) return (v.x-at.X)^2+(v.y-at.Y)^2+(v.z-at.Z)^2 end

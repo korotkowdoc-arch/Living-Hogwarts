@@ -60,6 +60,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   mastery[#mastery+1]=cfg.experimental_magic_mastery and 'Экспериментальный нативный коэффициент включён (не в дуэлях).' or 'Нативное влияние на перезарядку отключено.'
   if cfg.experimental_individual_cooldowns then mastery[#mastery+1]=cfg.experimental_magic_mastery and 'Индивидуальные эффекты блокируются общим коэффициентом.' or 'Индивидуальные эффекты: только настроенные игровые чары, один подтверждённый результат на применение.' end
   mastery[#mastery+1]='Люмос: '..s.lumos_total..' дней практики | ранг '..Lumos.rank(s)..'/3'..(cfg.experimental_lumos_radius and ' | экспериментальный радиус света +'..(10*Lumos.rank(s))..'%' or '')
+  if cfg.experimental_lumos_radius and cfg.lumos_manual_mode then mastery[#mastery+1]='Ctrl+L — обычный / усиленный Люмос при активном свете и открытом ранге.' end
   local rr,rd,rt=Mastery.repair_rank(s)
   mastery[#mastery+1]='Репаро: '..rr..'/3 | восстановлений '..rt..' | дней практики '..rd..' (без изменения нативной силы)'
   pages[#pages+1]=page('Мастерство заклинаний',mastery)
@@ -140,7 +141,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
     field[#field+1]='Цель: '..t.target
     field[#field+1]='Начальная дистанция: '..t.distance..' м'
     field[#field+1]=t.npc and ('Спутник: '..label(cfg,t.npc)) or 'Самостоятельное поручение'
-    field[#field+1]='Доберись пешком и побудь у ориентира.'
+    field[#field+1]=cfg.broom_field_trips and not t.npc and 'Доберись пешком или на метле, приземлись и побудь у ориентира.' or 'Доберись пешком и побудь у ориентира.'
   elseif s.field_daily[c.day] and not s.academy.completed and (not cfg.school_expeditions or (s.field_counts[c.day] or 0)>=3) then field[#field+1]='Сегодняшнее поручение выполнено.'
   else field[#field+1]='Нет активного поручения. Ctrl+F5 — взять.' end
   field[#field+1]='Посещено целей сегодня: '..(s.field_counts[c.day] or 0)..(cfg.school_expeditions and not s.academy.completed and '/3' or '')

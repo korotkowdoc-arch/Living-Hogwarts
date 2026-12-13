@@ -14,6 +14,10 @@ return {
   -- food_items={}, preferred_food='verified_food_id', experimental_food_use=true,
   -- experimental_furniture=true,
   -- experimental_auto_furniture=true,
+  -- player_station_actions={study=verified_id,meal=verified_id}, -- replace with verified native numeric IDs
+  -- experimental_npc_auto_leisure=true,
+  -- npc_leisure_windows={{720,840,'meal'},{900,1020,'study'},{1080,1320,'relax'}},
+  -- experimental_lumos_radius=true, lumos_manual_mode=true,
   -- furniture_actions={['exact Station full name']={kind='seat',action=146}},
   -- experimental_home_wait=true,
   -- experimental_dialogue_assets=true,

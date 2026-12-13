@@ -11,6 +11,7 @@ return {
   individual_cooldowns={}, -- spell ID -> {raw=exact SpellType, cooldown_name=verified FName, seconds_per_rank=signed adjustment, improvement='increase'|'decrease'}
   observe_lumos=true, -- actual player-owned active Lumos, no hit needed
   experimental_lumos_radius=false, -- local radius +10/20/30% by utility mastery, separate test save
+  lumos_manual_mode=false, -- optional Ctrl+L toggles existing mastered light radius
   repair_jobs=true, -- F12: inspect nearby actual repairable objects, one daily job
   experimental_repair_job_navigation=false, -- optional native waypoint, never replace current route
   observe_repairs=true, -- read-only real object state transitions
@@ -32,7 +33,7 @@ return {
   npc_activity_students={}, -- exact IDs -> true; empty denies all
   experimental_npc_auto_leisure=false, -- discover actual lounge chairs, still requires explicit permitted student IDs
   npc_auto_station_actions={relax=146}, -- optional verified study/meal social action IDs enable automatic paired stations
-  npc_leisure_windows={{720,840},{1080,1320}}, -- lunch and evening, not native timetable
+  npc_leisure_windows={{720,840},{1080,1320}}, -- optional third value: 'study'/'meal'/'relax'; defaults to relax
   npc_leisure_duration=20, npc_leisure_speed=0, -- historical API args; verify duration and speed semantics in-game
   npc_daily_activities={} , -- ordered entries: id,npc,activity,start,finish,station,action,connection,duration,speed; optional player_station component
   persistent_npc_routines=true, -- max eight observations/day in profile; infer meeting window after three distinct days
@@ -48,7 +49,8 @@ return {
   wage_reward_reason=nil, -- exact native EInventoryChangeReason for rewards; never guess
   experimental_furniture=false, -- F3, separate test save
   experimental_auto_furniture=false, -- discover own bed / native chair predicates; explicit overrides take precedence
-  furniture_actions={}, -- full Station name -> {kind='seat',action=146}; own bed: kind='bed',action=143
+  furniture_actions={}, -- full Station name -> {kind='seat',action=146}; own bed: kind='bed',action=143; verified study/meal actions
+  player_station_actions={}, -- optional verified study/meal IDs for automatic native station selection
   experimental_home_wait=false, -- F2 at own bed, native time wait only; separate test save
   experimental_dialogue_assets=false, -- Ctrl+F6; explicit loaded Creator Kit conversation asset
   dialogue_effects={}, -- exact NPC -> authored conversation ID -> {total=...,choices={[index]='kindness'|'insult'|'apology'|'interest'|'withdraw'}}
@@ -72,6 +74,7 @@ return {
   experimental_meeting_companions=false, -- auto request native follow for an explicit nearby plan; separate test save
   meeting_companion_npcs={}, -- exact permitted NPC IDs; empty denies all
   field_trips=true,
+  broom_field_trips=true, -- solo field travel by real broom; land and stay at destination to finish
   school_expeditions=true, -- up to three distinct live destinations per day; no fast travel credit
   auto_expedition_legs=true, -- continue after actual arrival; same participants, no automatic waypoint
   experimental_field_navigation=false, -- explicit key only; never replace existing path

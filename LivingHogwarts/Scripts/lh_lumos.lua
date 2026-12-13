@@ -8,8 +8,11 @@ end
 local function same(a,b)
   return good(a) and good(b) and a.actor==b.actor and a.tool==b.tool and a.ember==b.ember and a.map==b.map
 end
-function L.new() return {blocked={}} end
+function L.new() return {blocked={},manual=false} end
+function L.toggle(l) l.manual=not l.manual; return l.manual end
+function L.enabled(l,cfg) return cfg.experimental_lumos_radius==true and (cfg.lumos_manual_mode~=true or l.manual==true) end
 function L.reset(l) l.previous=nil; l.seconds=0; l.minutes=0; l.emitted=false end
+function L.reset_mode(l) l.manual=false end
 function L.sample(l,s,v)
   local p=l.previous
   if not good(v) or not same(p,v) or p.clock.day~=v.clock.day then L.reset(l); l.previous=good(v) and v or nil; return nil end

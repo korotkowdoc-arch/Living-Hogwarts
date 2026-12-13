@@ -115,7 +115,7 @@ local function release_mastery()
 end
 local function reset_session(reason)
   release_mastery()
-  if lumos.owned then Lumos.release(lumos,Game.lumos_view(clock(),true),Game.lumos_radius) end; Lumos.reset(lumos)
+  if lumos.owned then Lumos.release(lumos,Game.lumos_view(clock(),true),Game.lumos_radius) end; Lumos.reset(lumos); Lumos.reset_mode(lumos)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
   guide_index=0; meeting_activity='any'; Game.reset_guide()
@@ -236,7 +236,7 @@ local function tick()
       if not (identity and current and identity.name==current.name and identity.house==current.house and Flight.same_rider_transition(last_snapshot,snap)) then
         reset_session('ClientRestart without verified broom transition')
       else
-        restart_pending=false; Observe.reset(observer); Life.reset(life); Shared.reset(shared); Flight.reset(flight); Travel.reset(journey); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
+        restart_pending=false; Observe.reset(observer); Life.reset(life); Shared.reset(shared); Flight.reset(flight); Travel.reset(journey); if not C.broom_field_trips then Field.reset(field) end; field_cache={map=nil,id=nil,target=nil,wall=0}
         log('Verified same-rider broom transition')
       end
     end
@@ -254,7 +254,7 @@ local function tick()
       local v=Game.lumos_view(c,C.experimental_lumos_radius or lumos.owned~=nil)
       local e=Lumos.sample(lumos,s,v and v.safe==true and v or nil)
       if C.observe_lumos and e and commit(e) then notify('Практика Люмос: подтверждённое использование света') end
-      Lumos.effect(lumos,s,v,C.experimental_lumos_radius and v and v.safe==true,Game.lumos_radius)
+      Lumos.effect(lumos,s,v,Lumos.enabled(lumos,C) and v and v.safe==true,Game.lumos_radius)
     elseif lumos.owned then Lumos.release(lumos,Game.lumos_view(c,true),Game.lumos_radius); Lumos.reset(lumos) end
     Repair.expire(repair,c,os.time())
     local msg=Core.tick(s,c)
@@ -384,11 +384,13 @@ local function tick()
         local target=field_cache.target
         local live=false
         if Field.arrival_candidate(t,snap,target) then target=Game.landmark(snap.map,t.target); live=target~=nil end
-        local e=Field.sample(field,t,snap,target,live)
+        local field_snap=snap
+        if C.broom_field_trips and snap.travel=='broom' then field_snap=Game.course_snapshot(snap); if field_snap then field_snap.air_safe=true end end
+        local e=Field.sample(field,t,field_snap,target,live,C.broom_field_trips)
         if e then
           local completed=commit(e); Field.reset(field)
           if completed and C.school_expeditions and C.auto_expedition_legs and t.chain and (s.field_counts[c.day] or 0)<3 then
-            local next_e,msg,next_target=Field.next_leg(s,c,snap,Game.landmarks(snap.map),store.count+1,t)
+            local next_e,msg,next_target=Field.next_leg(s,c,snap,Game.landmarks(snap.map),store.count+1,t,C.broom_field_trips)
             if next_e and commit(next_e) then
               field_cache={map=snap.map,id=next_target.id,target=next_target,wall=os.time()}
               -- No automatic waypoint: existing quests and user navigation remain untouched.
@@ -446,6 +448,17 @@ local function key(k,fn,modified)
   end) end
 end
 key('F10',status)
+if C.experimental_lumos_radius and C.lumos_manual_mode then
+  key('L',function()
+    local current=Game.identity()
+    if not identity or suspended or restart_pending or not current or current.name~=identity.name or current.house~=identity.house then return end
+    local c=clock(); local v=c and Game.lumos_view(c,true)
+    if not v or v.active~=true or v.safe~=true or Lumos.rank(s)==0 then return end
+    local enabled=Lumos.toggle(lumos)
+    Lumos.effect(lumos,s,v,enabled,Game.lumos_radius)
+    notify(enabled and (lumos.owned and 'Усиленный Люмос: радиус подтверждён' or 'Усиление Люмос недоступно') or 'Обычный Люмос: запрос восстановления радиуса')
+  end,true)
+end
 if C.experimental_food_use and C.observe_inventory then
   local last_food_use=nil
   key('F1',function()
@@ -569,7 +582,8 @@ if C.field_trips then
     end
     local snap=Game.snapshot(c,C)
     if not snap then return end
-    local e,msg,target=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,C.school_expeditions)
+    if C.broom_field_trips and snap.travel=='broom' then snap=Game.course_snapshot(snap); if not snap then return end; snap.air_safe=true end
+    local e,msg,target=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,C.school_expeditions,C.broom_field_trips)
     if not e then notify(msg); return end
     if commit(e) then
       Field.reset(field); field_cache={map=snap.map,id=target.id,target=target,wall=os.time()}
