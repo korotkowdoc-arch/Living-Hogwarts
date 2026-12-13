@@ -12,6 +12,9 @@ return {
   observe_repairs=true, -- read-only real object state transitions
   observe_interactions=true,
   practical_assignments=true,
+  observe_teachers=true, -- actual teacher at configured native station; empty mapping disables observations
+  teachers={}, -- subject -> {npc=exact ID,station=exact StationComponent full name, dialogue={path=...,id=...}}
+  experimental_teacher_dialogue=false, -- F11 in classroom, only loaded authored conversation assets
   school_assessments=true, -- actual classroom results + observed attendance; mod-only grades
   observe_crafting=true,
   observe_trade=true,
