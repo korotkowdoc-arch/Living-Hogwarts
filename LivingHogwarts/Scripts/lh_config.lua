@@ -24,6 +24,7 @@ return {
   persistent_npc_routines=true, -- max eight observations/day in profile; infer meeting window after three distinct days
   experimental_npc_navigation=false, -- F8: explicit waypoint to actual available NPC; never override active route
   observe_world_events=true,
+  experimental_world_event_routes=false, -- F9: only observed native load callbacks and live matching event actors
   observe_stations=true, -- actual native station membership, optional compatibility with furniture mods
   experimental_npc_greetings=false, -- F6: native greeting requests, opt-in
   experimental_meeting_greetings=false, -- automatic native greeting request only for a nearby planned, allowed NPC
