@@ -1,9 +1,9 @@
 -- Actual population observations, never a synthetic NPC schedule or promise.
 local N={}
 local function id(v) return type(v)=='string' and #v<=75 and v:match('^[%w_:%-%.]+$')~=nil end
-function N.new() return {list={},map=nil,stamp=nil,wall=nil} end
+function N.new() return {list={},map=nil,stamp=nil,wall=nil,history={}} end
 local function clear_current(n) n.list={}; n.map=nil; n.stamp=nil; n.wall=nil end
-function N.reset(n) clear_current(n); n.alert_day=nil; n.alerted={} end
+function N.reset(n) clear_current(n); n.alert_day=nil; n.alerted={}; n.history={} end
 function N.update(n,s,rows)
   clear_current(n)
   if not s or not s.clock or not rows then return end
@@ -15,6 +15,23 @@ function N.update(n,s,rows)
     end
   end
   for k,v in pairs(counts) do if v~=1 then n.list[k]=nil end end
+  -- Session-only history, bounded to seven in-game days; one observation
+  -- per NPC per half-hour, with no fabricated timetable or extrapolation.
+  n.history=n.history or {}
+  local day,minute=s.clock.day,s.clock.minute
+  if type(day)=='number' and type(minute)=='number' then
+    for npc,h in pairs(n.history) do
+      for k,entry in pairs(h) do if entry.day>day or day-entry.day>6 then h[k]=nil end end
+      if next(h)==nil then n.history[npc]=nil end
+    end
+    for npc,v in pairs(n.list) do
+      if v.station and v.station~='other' and v.transit==false and v.waiting==false then
+        local h=n.history[npc] or {}; n.history[npc]=h
+        local bucket=math.floor(minute/30)
+        h[day..':'..bucket]={day=day,minute=minute,station=v.station,map=s.map}
+      end
+    end
+  end
 end
 function N.fresh(n,s)
   return s and s.clock and type(s.wall)=='number' and n.map==s.map and n.stamp and s.clock.stamp>=n.stamp and s.clock.stamp-n.stamp<=10 and s.wall>=n.wall and s.wall-n.wall<=15
@@ -52,6 +69,43 @@ function N.has_active_meeting(state,c)
   return false
 end
 local station_labels={bed='кровать',chair='сиденье',bookshelf='книжный шкаф',dining='обеденное место',other='другая станция'}
+function N.available(v)
+  return v and v.combat==false and v.sleeping==false and v.interacting==false and v.transit==false and v.waiting==false
+end
+-- Explicit navigation chooses one active planned partner, or, if none,
+-- the nearest available known person. Multiple plans are never guessed.
+function N.route_candidate(n,state,s)
+  if not N.fresh(n,s) or s.travel~='foot' or s.combat~=false or s.asleep~=false then return nil,'Нет свежих наблюдений' end
+  local planned
+  for _,t in pairs(state.meetings) do
+    if active(t,s.clock) then
+      if planned then return nil,'Несколько активных планов встречи' end
+      planned=t.npc
+    end
+  end
+  local function eligible(v) return N.available(v) and v.distance>=3 and v.distance<=100 end
+  if planned then
+    local v=n.list[planned]
+    if eligible(v) then return v end
+    return nil,'Участник встречи сейчас недоступен или уже рядом'
+  end
+  local best
+  for _,v in pairs(n.list) do
+    if eligible(v) and (not best or v.distance<best.distance or (v.distance==best.distance and v.id<best.id)) then best=v end
+  end
+  return best,best and nil or 'Доступных знакомых поблизости нет'
+end
+function N.history_lines(n,id)
+  local rows={}
+  for _,v in pairs((n.history or {})[id] or {}) do rows[#rows+1]=v end
+  table.sort(rows,function(a,b) if a.day~=b.day then return a.day>b.day end return a.minute>b.minute end)
+  local out={}
+  for i=1,math.min(3,#rows) do
+    local v=rows[i]
+    out[#out+1]=string.format('  Наблюдался: день %d, %02d:%02d · %s',v.day,math.floor(v.minute/60),v.minute%60,station_labels[v.station] or v.station)
+  end
+  return out
+end
 function N.alerts(n,state,s,cfg)
   local out={}
   if not N.fresh(n,s) then return out end
@@ -78,6 +132,9 @@ function N.lines(n,s,cfg)
     lines[#lines+1]='  '..N.status(v)
     if station_labels[v.station] then lines[#lines+1]='  Текущая станция: '..station_labels[v.station] end
     if station_labels[v.goal_station] and not v.station then lines[#lines+1]='  Назначенная станция: '..station_labels[v.goal_station] end
+    if i<=3 then
+      for _,line in ipairs(N.history_lines(n,v.id)) do lines[#lines+1]=line end
+    end
   end
   if #lines==0 then lines[1]='Знакомые персонажи поблизости не обнаружены.' end
   return lines
