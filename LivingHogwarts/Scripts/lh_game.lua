@@ -619,7 +619,7 @@ function G.lumos_view(c)
     local ember=tool:GetLumosActor(); if not valid(ember) or ember:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return nil end
     local st=p:GetCharacterStateInfo(); if not valid(st) then return nil end
     local active=tool:IsLumosActive()
-    local v={actor=p:GetFullName(),map=map,tool=tool:GetFullName(),ember=ember:GetFullName(),active=active,clock=c,wall=os.time(),safe=p:InCombatMode()==false and st:IsAsleep()==false and st:IsDueling()==false}
+    local v={actor=p:GetFullName(),map=map,tool=tool:GetFullName(),ember=ember:GetFullName(),active=active,clock=c,wall=os.time(),safe=p:InCombatMode()==false and st:IsAsleep()==false and st:IsDueling()==false and valid(ctl.controller) and ctl.controller:IsMoveInputIgnored()==false}
     safe(function()
       local cls=StaticFindObject('/Script/Engine.PointLightComponent'); if not valid(cls) then return end
       local components=ember:GetComponentsByClass(cls); local light,count=nil,0
