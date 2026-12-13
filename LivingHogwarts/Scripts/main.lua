@@ -151,7 +151,9 @@ local function commit(e)
   elseif e.kind=='social' and e.activity=='relax' then notify('Совместный отдых: '..e.npc..' | доверие +2')
   elseif e.kind=='social' and e.activity=='meal' then notify('Совместное время за столом: '..e.npc..' | доверие +1')
   elseif e.kind=='bed_sleep' then notify('Подтверждён непрерывный сон в своей кровати')
-  elseif e.kind=='broom_course' then notify('Полёт завершён: '..e.score..' сек. | '..e.amount..' м | опыт лётчика +3')
+  elseif e.kind=='broom_course' or e.kind=='broom_race' then
+    local record=e.kind=='broom_race' and s.broom_records[BroomCourse.key(e.reason,e.activity,e.subject,e.spell,e.npc)]
+    notify('Полёт завершён: '..e.score..' сек. | '..e.amount..' м'..(record and (' | рекорд маршрута '..record.best..' сек.') or '')..' | опыт лётчика +3')
   elseif e.kind=='home_wait' then notify('Ожидание до утра завершено')
   elseif e.kind=='world_seen' then log('Witnessed native event completion: '..e.reason)
   elseif e.kind=='meet_plan' or e.kind=='meet_plan_routine' then notify('Личный план встречи: '..e.npc..' | '..NPC.activity_labels[e.activity or 'any']..(e.kind=='meet_plan_routine' and ' | время по наблюдениям' or '')..' | дневник Ctrl+F4')
@@ -173,7 +175,7 @@ local function commit(e)
       local v=Game.teacher_view(Game.snapshot(c,C),Core.active(c,s),C)
       return Teacher.evidence(teacher,s,e,v)
     end)
-    if proof then commit(proof); notify('Практический результат в присутствии преподавателя') end
+    if proof and commit(proof) then notify('Практический результат в присутствии преподавателя') end
   end
   -- Classroom evidence is sampled synchronously after a verified source event.
   -- No cached position or source from another character is accepted.
@@ -468,7 +470,9 @@ if C.broom_courses then
     if course.run then BroomCourse.reset(course); notify('Учебный полёт отменён'); return end
     if (s.broom_courses[c.day] or {}).count==3 then notify('Три учебных полёта сегодня уже завершены'); return end
     local v=Game.course_snapshot(Game.snapshot(c,C))
-    if not v or not BroomCourse.start(course,v,Game.landmarks(v.map)) then notify('Для маршрута нужны управляемая метла и три доступных ориентира поблизости'); return end
+    if not v then notify('Нужна управляемая метла вне боя'); return end
+    local landmarks=Game.landmarks(v.map)
+    if not BroomCourse.start_race(course,v,landmarks,s.broom_records) and not BroomCourse.start(course,v,landmarks) then notify('Для маршрута нужны три доступных ориентира поблизости'); return end
     notify(BroomCourse.hint(course,v) or 'Учебный полёт начат')
   end,false)
 end
