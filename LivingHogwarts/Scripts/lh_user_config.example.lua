@@ -1,7 +1,9 @@
 -- Copy to lh_user_config.lua and override only what you want to change.
 return {
   -- developer_shortcuts=true, -- development only, never required for normal play
-  -- profile_path='D:/HogwartsProfiles/student.lh3', -- explicit debug binding
+  -- profile_path='D:/HogwartsProfiles/student.lh3', -- explicit debug binding (not used by native checkpoints)
+  -- native_checkpoint_dir='D:/HogwartsProfiles/Checkpoints',
+  -- native_save_files={{slot='actual_slot_name',path='D:/actual/save.sav'}}, -- installer discovers existing files
   -- experimental_native_station_prompts=true,
   -- native_station_prompts={}, -- exact station permissions/callout/action, verify on installed build
   -- native_dialogue_actions={}, -- authored native choices, no vanilla choice remapping

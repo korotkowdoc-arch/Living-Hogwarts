@@ -28,6 +28,6 @@ local function optional(name)
   end
 end
 function S.load()
-  return S.merge(require('lh_config'),optional('lh_legacy_config'),optional('lh_user_config'))
+  return S.merge(require('lh_config'),optional('lh_install_config'),optional('lh_legacy_config'),optional('lh_user_config'))
 end
 return S

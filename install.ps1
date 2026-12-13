@@ -50,6 +50,32 @@ try {
       if (!(Test-Path -LiteralPath $dest)) { Copy-Item -LiteralPath $entry.FullName -Destination $dest -Recurse }
     }
   }
+  # Discover existing vanilla saves only when a single account directory is unambiguous.
+  # Generated installation config contains exact paths, not guessed slot numbers.
+  $saveRoot=Join-Path $env:LOCALAPPDATA 'Hogwarts Legacy\Saved\SaveGames'
+  $groups=@()
+  if (Test-Path -LiteralPath $saveRoot -PathType Container) {
+    $groups=@(Get-ChildItem -LiteralPath $saveRoot -Directory | Where-Object {
+      -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+      @(Get-ChildItem -LiteralPath $_.FullName -File -Filter 'HL-*.sav' | Where-Object {$_.BaseName -match '^HL-[0-9]+-[0-9]+$'}).Count -gt 0
+    })
+  }
+  $checkpointDir=Join-Path $target 'SaveCheckpoints'
+  New-Item -ItemType Directory -Path (Join-Path $stage 'SaveCheckpoints') -Force | Out-Null
+  function LuaQuote([string]$s) { return "'" + $s.Replace('\','/').Replace("'","\'") + "'" }
+  if ($groups.Count -eq 1) {
+    $saveFiles=@(Get-ChildItem -LiteralPath $groups[0].FullName -File -Filter 'HL-*.sav' | Where-Object {
+      $_.BaseName -match '^HL-[0-9]+-[0-9]+$' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint)
+    })
+    if ($saveFiles.Count -gt 0 -and $saveFiles.Count -le 16) {
+      $rows=@($saveFiles | ForEach-Object { '    {slot='+(LuaQuote $_.BaseName)+',path='+(LuaQuote $_.FullName)+'},' })
+      $lua=@('return {','  native_checkpoint_dir='+(LuaQuote $checkpointDir)+',','  native_save_files={')+$rows+@('  },','}')
+      [IO.File]::WriteAllLines((Join-Path $stagedScripts 'lh_install_config.lua'),[string[]]$lua,[Text.UTF8Encoding]::new($false))
+    }
+  }
+  if (!(Test-Path -LiteralPath (Join-Path $stagedScripts 'lh_install_config.lua'))) {
+    Write-Host 'Native save discovery is ambiguous or unavailable; automatic checkpoints disabled until exact paths are known.'
+  }
   if (!$exists -or (Test-Path (Join-Path $target 'enabled.txt'))) {
     New-Item -ItemType File -Path (Join-Path $stage 'enabled.txt') -Force | Out-Null
   }

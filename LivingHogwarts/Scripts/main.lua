@@ -3,6 +3,8 @@
 local Core=require('lh_core')
 local C=require('lh_settings').load()
 local Store=require('lh_store')
+local SaveSync=require('lh_save_sync')
+local saves=SaveSync.new(C)
 local Observe=require('lh_observe')
 local Game=require('lh_game')
 local Magic=require('lh_magic')
@@ -133,7 +135,7 @@ local function reset_session(reason)
   log('Session reset: '..reason..(suspended and '; profile detached; safe reattachment required' or ''))
 end
 local function commit(e)
-  if suspended or not identity or restart_pending then return false end
+  if suspended or not identity or restart_pending or saves.load then return false end
   if C.natural_progress and e and not s.seen[e.id] then
     local c={day=e.day,minute=e.minute}
     if C.academic_programme and not s.academy.start and e.kind=='presence' then local start=Terms.start(s,c); if start then commit(start) end end
@@ -267,6 +269,21 @@ local function tick()
     if last_clock and c.stamp<last_clock.stamp then reset_session('clock rewind') end
     local snap=Game.snapshot(c,C)
     local current=snap and Game.identity()
+    SaveSync.expire(saves,os.time())
+    if saves.load then
+      local view=current and Game.current_dialogue()
+      local loaded=SaveSync.poll_load(saves,os.time(),view and view.active==false and view.ready==true)
+      if not loaded then return end
+      reset_session('native load checkpoint')
+      if not current then return end
+      identity=current; store=Store.new(current.house); s=store.state
+      if loaded.status=='matched' then
+        local restored,why=Store.restore(loaded.profile,current.house,c.stamp,current.name)
+        if restored then store=restored; s=store.state; suspended=false; log('Exact native save checkpoint restored')
+        else suspended=true; log('Checkpoint refused: '..tostring(why)) end
+      elseif loaded.status=='new' then suspended=false; log('No existing checkpoint for exact save; new Living Hogwarts history')
+      else suspended=true; log('Native checkpoint load suspended: '..loaded.status) end
+    end
     if restart_pending then
       -- ClientRestart can be mounting/dismounting. Only keep a profile if the same
       -- live rider, identity, map and a short physical transition are established.
@@ -829,18 +846,33 @@ local function lifecycle()
     safe('native load slot',function()
       local name=Game.text(slot:get()); local i=index:get()
       release_mastery()
-      if name and type(i)=='number' then log('Native load requested: slot='..name..' index='..i..' (no automatic profile attachment)') end
+      if SaveSync.enabled(saves) then SaveSync.begin_load(saves,name,i,os.time()); suspended=true end
+      if name and type(i)=='number' then log('Native load requested: slot='..name..' index='..i) end
     end)
   end)
-  hook('/Script/Phoenix.SaveManager:ExecutePostGameSave',function()
-    log('Native save lifecycle observed; exact-byte checkpoint requires matched offline profile')
+  hook('/Script/Phoenix.SaveManager:ExecutePreGameSave',function()
+    safe('native save pre',function()
+      if not SaveSync.enabled(saves) or not identity or suspended or restart_pending or saves.load or store.path then return end
+      local current=Game.identity()
+      if not current or current.name~=identity.name or current.house~=identity.house then return end
+      local ok,why=SaveSync.pre_save(saves,Store.serialize(store,identity.name),os.time()); if not ok then log('Checkpoint skipped: '..tostring(why)) end
+    end)
+  end)
+  hook('/Script/Phoenix.SaveManager:ExecutePostGameSave',function() end,function()
+    safe('native save post',function()
+      if not saves.saving then return end
+      local ok,why=SaveSync.post_save(saves,os.time()); log('Native save checkpoint: '..tostring(why))
+    end)
+  end)
+  hook('/Script/Phoenix.SaveManager:ExecutePostGameLoad',function() end,function()
+    if SaveSync.enabled(saves) then SaveSync.confirm_load(saves) end
   end)
   hook('/Script/Engine.PlayerController:ClientRestart',function()
     release_mastery(); SpellCooldown.reset(spell_cooldown)
     restart_pending=true
   end)
   hook('/Script/Phoenix.Biped_Player:OnSaveGameLoaded',function(ctx)
-    safe('load lifecycle',function() if Game.same_player(ctx:get()) then reset_session('OnSaveGameLoaded') end end)
+    safe('load lifecycle',function() if Game.same_player(ctx:get()) then reset_session('OnSaveGameLoaded'); if saves.load then suspended=true end end end)
   end)
 end
 local function finish_assignment(c,subject)
@@ -1144,8 +1176,9 @@ end
 local ticks=0
 LoopAsync(math.max(1000,C.interval_ms),function()
   in_thread(function()
-    tick(); ticks=ticks+1
+    ticks=ticks+1
     if ticks%15==1 then safe('lifecycle',lifecycle); safe('probes',probes) end
+    tick()
   end)
   return false
 end)

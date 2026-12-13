@@ -99,6 +99,8 @@ return {
   -- Deliberate opt-in: one profile file per character/branch of saves.
   -- Leave nil for session-only mode; F11 explicitly binds after loading.
   profile_path=nil,
+  native_checkpoint_dir=nil, -- provisioned by installer when one save directory is found
+  native_save_files={}, -- exact discovered save filename/slot mappings; no guessed slots
   school={min_minutes=10,zones={},auto_regions=true,region_labels={},anchor_labels={},experimental_navigation=false}, -- exact rooms/anchors; no invented XYZ
   npc_classes={}, -- exact author-verified class -> stable NPC id
   spell_classes={}, -- exact author-verified class -> {spell=...,subject=...}

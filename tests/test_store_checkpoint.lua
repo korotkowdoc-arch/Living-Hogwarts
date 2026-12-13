@@ -1,0 +1,12 @@
+package.path='LivingHogwarts/Scripts/?.lua;'..package.path
+local S=require('lh_store')
+local s=S.new('ravenclaw')
+assert(S.commit(s,{id='intro',kind='interaction',day=100,minute=480,npc='poppy'}))
+local profile=assert(S.serialize(s,'Student'))
+local restored=assert(S.restore(profile,'ravenclaw',144480,'Student'))
+assert(restored.count==1 and restored.state.relationships.poppy)
+assert(not S.restore(profile,'ravenclaw',144479,'Student'))
+assert(not S.restore(profile,'ravenclaw',144480,'Other'))
+assert(not S.restore(profile:sub(1,-2),'ravenclaw',144480,'Student'))
+assert(S.serialize(restored,'Student')==profile)
+print('PASS: journal snapshot and exact replay, identity and time guards')
