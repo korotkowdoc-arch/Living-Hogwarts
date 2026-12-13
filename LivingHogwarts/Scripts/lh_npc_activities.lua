@@ -1,0 +1,75 @@
+-- Local, opt-in student activities. No scheduling overrides, teleports,
+-- forced companion commands or retries after an ambiguous native request.
+local A={}
+local kinds={study='library',meal='dining',relax='lounge'}
+local function id(v) return type(v)=='string' and #v<=65 and v:match('^[%w_:%-%.]+$')~=nil end
+local function int(v,a,b) return type(v)=='number' and v==math.floor(v) and v>=a and v<=b end
+function A.new() return {attempted={},day=nil,wall=nil,pending=nil} end
+function A.reset(a) a.attempted={}; a.day=nil; a.wall=nil; a.pending=nil end
+local function safe(v)
+  return v and v.clock and v.travel=='foot' and v.asleep==false and v.combat==false and type(v.actor)=='string' and type(v.map)=='string' and type(v.wall)=='number'
+end
+local function entry(e)
+  return type(e)=='table' and id(e.id) and id(e.npc) and kinds[e.activity] and type(e.station)=='string' and #e.station<=512 and int(e.start,0,1439) and int(e.finish,e.start+10,1439) and int(e.action,1,1000) and int(e.connection,0,30) and int(e.duration,10,30) and (e.player_station==nil or type(e.player_station)=='string')
+end
+function A.select(a,s,v,entries,allow)
+  if not safe(v) or a.pending then return nil end
+  local c=v.clock
+  if a.day~=c.day then a.day=c.day; a.attempted={} end
+  if a.wall and (v.wall<a.wall or v.wall-a.wall<15) then return nil end
+  a.wall=v.wall
+  local active
+  for _,t in pairs(s.meetings or {}) do
+    if t.day==c.day and t.status=='planned' and not t.evidence and c.minute>=t.start and c.minute<=t.finish then
+      if active then return nil end; active=t
+    end
+  end
+  local chosen
+  for _,e in ipairs(entries or {}) do
+    if entry(e) and allow and allow[e.npc]==true and c.minute>=e.start and c.minute<e.finish-5 and not a.attempted[e.id] and not (s.npc_tasks or {})[c.day..':'..e.npc] then
+      local meet=e.player_station~=nil
+      local suitable=not active and not meet or active and meet and active.npc==e.npc and (active.activity==e.activity or active.activity=='any' or active.activity=='outing' and not (active.stages or {}).activity) and v.station and v.station.key==e.player_station and v.station.kind==kinds[e.activity]
+      if suitable and (not chosen or e.id<chosen.id) then chosen=e end
+    end
+  end
+  return chosen
+end
+function A.intent(e,v)
+  if not entry(e) or not safe(v) then return nil end
+  return {id='npc_task:'..v.clock.day..':'..e.npc,kind='npc_task',day=v.clock.day,minute=v.clock.minute,npc=e.npc,activity=e.activity,reason=e.id}
+end
+function A.apply(s,e)
+  if not id(e.npc) or not id(e.reason) or not kinds[e.activity] or not int(e.minute,0,1439) then return false,'invalid npc task' end
+  local k=e.day..':'..e.npc
+  if e.kind=='npc_task' then
+    if e.id~='npc_task:'..k or s.npc_tasks[k] then return false,'npc task already attempted' end
+    s.npc_tasks[k]={id=e.reason,activity=e.activity,minute=e.minute,status='requested'}
+  elseif e.kind=='npc_task_seen' then
+    local t=s.npc_tasks[k]
+    if e.id~='npc_task_seen:'..k or not t or t.status~='requested' or t.id~=e.reason or t.activity~=e.activity or e.minute<t.minute or e.minute-t.minute>60 then return false,'invalid native station confirmation' end
+    t.status='observed'
+  else return false,'unknown npc task event' end
+  return true
+end
+function A.result(a,e,v,target,accepted)
+  a.attempted[e.id]=true
+  if accepted then a.pending={entry=e,actor=v.actor,map=v.map,day=v.clock.day,minute=v.clock.minute,wall=v.wall,target=target,confirmed=false} end
+end
+function A.poll(a,v,view)
+  local p=a.pending
+  if not p then return nil end
+  if not safe(v) or v.actor~=p.actor or v.map~=p.map or v.clock.day~=p.day or v.clock.minute<p.minute or v.clock.minute-p.minute>60 or v.wall<p.wall or v.wall-p.wall>120 then a.pending=nil; return nil end
+  if not view or view.actor~=p.target.actor or view.entity~=p.target.entity or view.map~=p.map then a.pending=nil; return nil end
+  if view.key==p.target.key and view.transit==false and view.waiting==false then
+    if not p.confirmed then
+      p.confirmed=true
+      local e=p.entry
+      return {id='npc_task_seen:'..p.day..':'..e.npc,kind='npc_task_seen',day=p.day,minute=v.clock.minute,npc=e.npc,activity=e.activity,reason=e.id}
+    end
+  elseif p.confirmed then a.pending=nil end
+end
+function A.partner(a,v,npc)
+  local p=a.pending
+  if p and p.confirmed and p.entry.player_station and p.entry.npc==npc and safe(v) and v.actor==p.actor and v.map==p.map and v.station and v.station.key==p.entry.player_station and v.station.kind==kinds[p.entry.activity] then return p.target.key end
+end
+return A
