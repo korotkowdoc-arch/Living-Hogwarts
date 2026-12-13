@@ -262,7 +262,17 @@ local function tick()
         local target=field_cache.target
         local live=false
         if Field.arrival_candidate(t,snap,target) then target=Game.landmark(snap.map,t.target); live=target~=nil end
-        local e=Field.sample(field,t,snap,target,live); if e then commit(e); Field.reset(field) end
+        local e=Field.sample(field,t,snap,target,live)
+        if e then
+          local completed=commit(e); Field.reset(field)
+          if completed and C.school_expeditions and C.auto_expedition_legs and t.chain and (s.field_counts[c.day] or 0)<3 then
+            local next_e,msg,next_target=Field.next_leg(s,c,snap,Game.landmarks(snap.map),store.count+1,t)
+            if next_e and commit(next_e) then
+              field_cache={map=snap.map,id=next_target.id,target=next_target,wall=os.time()}
+              -- No automatic waypoint: existing quests and user navigation remain untouched.
+            elseif msg then notify(msg) end
+          end
+        end
       else Field.reset(field) end
     else Field.reset(field) end
     if C.experimental_companion_actions and (companion.pending or companion.owned) then
