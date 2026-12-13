@@ -58,4 +58,20 @@ function R.recommend(state,c,npc,activity)
   end
   return best
 end
+function R.lines(state,c,labels)
+  local rows={}
+  for npc in pairs(state.relationships) do
+    local rec=R.recommend(state,c,npc,'any')
+    if rec then rows[#rows+1]={npc=npc,rec=rec} end
+  end
+  table.sort(rows,function(a,b) if a.rec.start~=b.rec.start then return a.rec.start<b.rec.start end return a.npc<b.npc end)
+  local out={'Личные планы учитывают подтверждённые занятия знакомых в предыдущие дни. Это вероятное время встречи, не обещание присутствия.'}
+  local labels_station={chair='сиденье',bookshelf='книжный шкаф',dining='обеденное место'}
+  for i=1,math.min(8,#rows) do
+    local v=rows[i]; local r=v.rec
+    out[#out+1]=((labels or {})[v.npc] or v.npc)..' — '..string.format('%02d:%02d',math.floor(r.start/60),r.start%60)..' | '..labels_station[r.station]..' | '..r.days..' дн.'
+  end
+  if #rows==0 then out[#out+1]='Пока недостаточно повторных наблюдений в подходящее время.' end
+  return out
+end
 return R
