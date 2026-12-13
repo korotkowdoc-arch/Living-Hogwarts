@@ -18,13 +18,13 @@ function A.candidate(state,c,rows,allow)
   end
   if not active(t,c) or not allow or allow[t.npc]~=true then return nil end
   local found
-  for _,v in ipairs(rows or {}) do
+  for _,v in pairs(rows or {}) do
     if v.id==t.npc then
       if found then return nil end
       found=v
     end
   end
-  if not found or found.distance>3 or found.distance<0 or found.combat~=false or found.sleeping~=false or found.interacting~=false or found.transit~=false or found.waiting~=false then return nil end
+  if not found or type(found.distance)~='number' or found.distance~=found.distance or found.distance>3 or found.distance<0 or found.combat~=false or found.sleeping~=false or found.interacting~=false or found.transit~=false or found.waiting~=false then return nil end
   return t
 end
 -- step returns a request, never alters companion state by itself.
@@ -36,6 +36,8 @@ function A.step(a,state,c,companion,rows,allow,wall,enabled)
     if not companion.owned or companion.owned.id~=auto.npc then a.auto=nil; return nil end
     local t=state.meetings[auto.day..':'..auto.npc]
     if enabled and active(t,c) then return nil end
+    local field=state.field_trip
+    if field and field.day==c.day and field.status=='active' and field.npc==auto.npc then return nil end
     if auto.tries>=3 or (auto.wall and (wall<auto.wall or wall-auto.wall<30)) then return nil end
     return {action='leave',npc=auto.npc}
   end
