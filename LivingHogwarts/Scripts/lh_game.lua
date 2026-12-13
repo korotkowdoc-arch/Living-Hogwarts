@@ -334,22 +334,6 @@ function G.landmark(map,id)
   end
   return match
 end
--- Explicitly requested route: do not replace a tracked mission or player's own waypoint.
-function G.field_route(map,id)
-  return safe(function()
-    local managers=FindAllOf('PathNavigationManager')
-    if not managers or #managers~=1 or not valid(managers[1]) or managers[1].PathTargetType~=0 then return false end
-    local target=nil
-    for _,o in ipairs(FindAllOf('FastTravelLocation') or {}) do
-      local l=landmark_data(o,map)
-      if l and l.id==id then if target then return false end; target=o end
-    end
-    if not valid(target) then return false end
-    local mgr=managers[1]
-    mgr:SetStaticPathTarget(target:K2_GetActorLocation())
-    return mgr.PathTargetType==1
-  end)==true
-end
 -- Common guard for explicit, non-combat native interactions.
 local function free_player(stationary)
   local ctl=G.controlled()
@@ -368,6 +352,27 @@ local function free_player(stationary)
     if v.X^2+v.Y^2+v.Z^2>25^2 then return nil end
   end
   return p
+end
+-- Explicitly requested route: do not replace a tracked mission or player's own waypoint.
+function G.field_route(map,id)
+  return safe(function()
+    local player=free_player(false)
+    if not player or player:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return false end
+    local ui=FindFirstOf('UIManager')
+    if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false then return false end
+    local managers=FindAllOf('PathNavigationManager')
+    if not managers or #managers~=1 or not valid(managers[1]) or managers[1].PathTargetType~=0 then return false end
+    local target=nil
+    for _,o in ipairs(FindAllOf('FastTravelLocation') or {}) do
+      local l=landmark_data(o,map)
+      if l and l.id==id then if target then return false end; target=o end
+    end
+    if not valid(target) then return false end
+    local mgr=managers[1]
+    if mgr.PathTargetType~=0 then return false end
+    mgr:SetStaticPathTarget(target:K2_GetActorLocation())
+    return mgr.PathTargetType==1
+  end)==true
 end
 local guide_popup=nil
 function G.reset_guide() guide_popup=nil end
