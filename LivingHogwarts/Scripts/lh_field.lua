@@ -1,5 +1,6 @@
 -- Player-requested field trips to real, available landmarks. No fabricated coordinates.
 local F={}
+local Mount=require('lh_mount')
 local function finite(n) return type(n)=='number' and n==n and math.abs(n)<100000000 end
 local function pos(p) return p and finite(p.x) and finite(p.y) and finite(p.z) end
 local function dist(a,b)
@@ -21,15 +22,16 @@ end
 local function safe_broom(s)
   return s and s.clock and s.travel=='broom' and s.flight and type(s.flight.actor)=='string' and s.flight.force_landing==false and s.air_safe==true and pos(s.pos)
 end
-local function eligible(s,air,solo)
-  return safe_foot(s) or (air==true and solo~=false and safe_broom(s))
+local function safe_mount(s) return s and s.clock and s.mount_safe==true and Mount.mode(s)~=nil and pos(s.pos) end
+local function eligible(s,air,solo,mount)
+  return safe_foot(s) or (solo~=false and ((air==true and safe_broom(s)) or (mount==true and safe_mount(s))))
 end
 function F.active(state,c)
   local t=state.field_trip
   if t and t.day==c.day and t.status=='active' then return t end
 end
-function F.offer(state,c,s,landmarks,seq,expedition,air)
-  if not eligible(s,air,true) then return nil,'Поручение доступно только при безопасном управляемом перемещении' end
+function F.offer(state,c,s,landmarks,seq,expedition,air,mount)
+  if not eligible(s,air,true,mount) then return nil,'Поручение доступно только при безопасном управляемом перемещении' end
   if F.active(state,c) then return nil,'Уже есть активное поручение' end
   local chain=expedition==true and not state.academy.completed
   if chain and (state.field_counts[c.day] or 0)>=3 then return nil,'Три участка сегодняшней экспедиции уже пройдены' end
@@ -53,10 +55,10 @@ function F.offer(state,c,s,landmarks,seq,expedition,air)
 end
 -- An accepted school expedition may advance automatically only after the
 -- preceding leg has actually been committed, with the same companion context.
-function F.next_leg(state,c,s,landmarks,seq,previous,air)
+function F.next_leg(state,c,s,landmarks,seq,previous,air,mount)
   local t=state.field_trip
   if not previous or not t or t.started~=previous.started or t.day~=c.day or t.status~='done' or not t.chain or state.academy.completed or (state.field_counts[c.day] or 0)>=3 then return nil end
-  local e,msg,target=F.offer(state,c,s,landmarks,seq,true,air)
+  local e,msg,target=F.offer(state,c,s,landmarks,seq,true,air,mount)
   if not e then return nil,msg end
   if e.activity~=t.activity or e.npc~=t.npc then return nil,'Состав участников изменился; следующий участок можно выбрать вручную' end
   return e,nil,target
@@ -77,11 +79,11 @@ function F.hint(t,s,target)
     direction=math.abs(angle)<20 and 'прямо' or angle>0 and ('правее '..math.floor(angle)..'°') or ('левее '..math.floor(-angle)..'°')
   end
   local metres=math.floor(dist(s.pos,target.pos)/100)
-  local extra=s.travel=='broom' and (' | высота '..string.format('%+d',math.floor(dz/100))..' м'..(metres<=25 and ' | приземлись рядом' or '')) or ''
+  local extra=(s.travel=='broom' or Mount.mode(s)=='mount_air') and (' | высота '..string.format('%+d',math.floor(dz/100))..' м'..(metres<=25 and ' | приземлись рядом' or '')) or ''
   return 'Экспедиция: '..target.id..' | '..metres..' м, '..direction..extra
 end
-function F.sample(f,t,s,target,live,air)
-  if not t or not eligible(s,air,t.activity=='solo') or s.clock.day~=t.day or F.map_id(s.map)~=t.map then F.reset(f); return nil end
+function F.sample(f,t,s,target,live,air,mount)
+  if not t or not eligible(s,air,t.activity=='solo',mount) or s.clock.day~=t.day or F.map_id(s.map)~=t.map then F.reset(f); return nil end
   local token=t.day..':'..t.map..':'..t.target..':'..(t.npc or '')..':'..t.started
   if f.token~=token then F.reset(f); f.token=token end
   local function companion(v)
@@ -93,8 +95,9 @@ function F.sample(f,t,s,target,live,air)
   end
   local dt=s.clock.stamp-p.clock.stamp; local wall=s.wall-p.wall; local step=dist(p.pos,s.pos)
   local transition=p.travel~=s.travel
-  local limit=transition and 3000 or s.travel=='broom' and math.max(1500,wall*5500) or 2000
-  if dt<0 or dt>5 or wall<0 or wall>6 or (wall==0 and step>200) or step>limit or (transition and (air~=true or t.activity~='solo' or step>3000)) or (p.travel=='broom' and s.travel=='broom' and p.flight.actor~=s.flight.actor) then f.metres=0; f.seconds=0; f.arrival=0; return nil end
+  local m=Mount.mode(s)
+  local limit=transition and 3000 or (s.travel=='broom' or m=='mount_air') and math.max(1500,wall*5500) or m=='mount_ground' and math.max(1000,wall*3000) or 2000
+  if dt<0 or dt>5 or wall<0 or wall>6 or (wall==0 and step>200) or step>limit or (transition and (t.activity~='solo' or (p.travel~='foot' and s.travel~='foot') or not ((air==true and (p.travel=='broom' or s.travel=='broom')) or (mount==true and (p.travel=='mount' or s.travel=='mount'))))) or (p.travel=='broom' and s.travel=='broom' and p.flight.actor~=s.flight.actor) or (p.travel=='mount' and s.travel=='mount' and not Mount.same(p,s)) then f.metres=0; f.seconds=0; f.arrival=0; return nil end
   -- A verified mount/dismount does not add distance, but a short landing may preserve the trip.
   if transition then f.arrival=0; return nil end
   if step>=10 and wall>0 then f.metres=f.metres+step/100; f.seconds=f.seconds+wall end

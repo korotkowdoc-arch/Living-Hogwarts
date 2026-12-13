@@ -1,10 +1,29 @@
 -- Engine adapter: only samples controlled pawn, actual coordinates and exact configured classes.
 local Core=require('lh_core')
 local G={}
+local Mount=require('lh_mount')
 local helpers
 pcall(function() helpers=require('UEHelpers') end)
 local function valid(o) return o~=nil and o:IsValid() end
 local function safe(f) local ok,v=pcall(f); if ok then return v end end
+-- Match the same controller, rider, mount handler and active creature.
+-- These are reflected SDK properties, never raw offsets or possession writes.
+local function mount_control(pc,creature,playerclass)
+  return safe(function()
+    if not valid(creature) or creature:IsActivePlayerMount()~=true or creature:IsDead()~=false then return nil end
+    local comp=creature:GetMountComponent()
+    if not valid(comp) then return nil end
+    local handler=comp:GetMountHandler()
+    local rider=comp.RiderCharacter
+    if not valid(handler) or not valid(rider) or not rider:IsA(playerclass) or rider:IsDead()~=false or rider:GetIsOnAMountOrInTransition()~=true then return nil end
+    local function same(a,b) return valid(a) and valid(b) and a:GetFullName()==b:GetFullName() end
+    if not same(comp.OwnerCreatureCharacter,creature) or not same(handler.CreatureCharacter,creature) or not same(handler.RiderCharacter,rider) or not same(handler.RiderController,pc) or not (same(pc.Pawn,creature) or same(pc.Pawn,rider)) then return nil end
+    local kind=Mount.kind(handler.CreatureMountType)
+    local movement=comp:GetMovementState()
+    if not kind or type(movement)~='number' or movement~=math.floor(movement) or movement<0 or movement>3 then return nil end
+    return {player=rider,pawn=creature,controller=pc,travel='mount',mount={actor=creature:GetFullName(),handler=handler:GetFullName(),component=comp:GetFullName(),kind=kind,movement=movement}}
+  end)
+end
 function G.controlled()
   return safe(function()
     if not helpers then return nil end
@@ -28,11 +47,25 @@ function G.controlled()
           end
         end
         if match then return {player=pawn,pawn=match,controller=pc,travel='broom'} end
-        return {player=pawn,pawn=pawn,controller=pc,travel='mount'}
+        local ride
+        for _,h in ipairs(safe(function() return FindAllOf('CreatureMountHandler') end) or {}) do
+          local candidate=safe(function()
+            if valid(h) and valid(h.RiderCharacter) and h.RiderCharacter:GetFullName()==pawn:GetFullName() then return mount_control(pc,h.CreatureCharacter,playerclass) end
+          end)
+          if candidate then
+            if ride then return {player=pawn,pawn=pawn,controller=pc,travel='mount'} end
+            ride=candidate
+          end
+        end
+        return ride or {player=pawn,pawn=pawn,controller=pc,travel='mount'}
       end
       return {player=pawn,pawn=pawn,controller=pc,travel='foot'}
     end
-    if not valid(broomclass) or not pawn:IsA(broomclass) then return nil end
+    if not valid(broomclass) or not pawn:IsA(broomclass) then
+      local creatureclass=StaticFindObject('/Script/Phoenix.Creature_Character')
+      if valid(creatureclass) and pawn:IsA(creatureclass) then return mount_control(pc,pawn,playerclass) end
+      return nil
+    end
     local rider=pawn.MountedCharacter
     if not valid(rider) or not rider:IsA(playerclass) then return nil end
     return {player=rider,pawn=pawn,controller=pc,travel='broom'}
@@ -70,6 +103,10 @@ function G.snapshot(c,cfg)
       local broom=controlled.pawn
       return {actor=broom:GetFullName(),boost=broom:IsInBoost(),hover=broom:IsInHoverMode(),force_landing=broom:IsForceLanding(),meter=broom:GetBoostMeterAmount(),max_meter=broom:GetMaxBoostMeter()}
     end)
+    return s
+  end
+  if controlled.travel=='mount' then
+    s.onfoot=false; s.mount=controlled.mount
     return s
   end
   for class,id in pairs(cfg.npc_classes or {}) do
@@ -422,7 +459,7 @@ function G.care_job_targets()
     if not valid(p) or not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or not valid(gs) or gs:IsGamePaused(p)~=false then return {} end
     local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
     if not map then return {} end
-    local rows={}; local a=pos(p)
+    local rows={}; local a=pos(p); local yaw=p:K2_GetActorRotation().Yaw
     local actors=FindAllOf('Creature_Character') or {}
     if #actors>2048 then return rows end
     for _,o in ipairs(actors) do
@@ -431,7 +468,10 @@ function G.care_job_targets()
         local b=pos(o); local d=math.sqrt((a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2)/100
         if d>25 then return end
         local v=G.creature_from_actor(o)
-        if v and v.sanctuary==true then rows[#rows+1]={uid=tostring(v.uid),species=v.type,sanctuary=true,distance=d} end
+        if v and v.sanctuary==true then
+          local angle=type(yaw)=='number' and (math.deg(math.atan(b.y-a.y,b.x-a.x))-yaw+180)%360-180 or nil
+          rows[#rows+1]={uid=tostring(v.uid),species=v.type,sanctuary=true,distance=d,angle=angle}
+        end
       end)
     end
     return rows
@@ -776,6 +816,15 @@ function G.travel_snapshot(snap)
   return safe(function()
     if not snap then return nil end
     if snap.travel=='broom' then return G.course_snapshot(snap) end
+    if snap.travel=='mount' then
+      local ctl=G.controlled()
+      if not Mount.mode(snap) or not ctl or ctl.travel~='mount' or not Mount.same(snap,ctl) or ctl.mount.movement~=snap.mount.movement or ctl.player:GetFullName()~=snap.actor or ctl.pawn:GetFullName():match(' (%S+)%.PersistentLevel%.')~=snap.map then return nil end
+      local p=ctl.player; local st=p:GetCharacterStateInfo()
+      local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics'); local ui=FindFirstOf('UIManager')
+      if p:IsDead()~=false or p:InCombatMode()~=false or not valid(st) or st:IsAsleep()~=false or st:IsDueling()~=false or ctl.controller:IsMoveInputIgnored()~=false or not valid(gs) or gs:IsGamePaused(p)~=false or not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false then return nil end
+      snap.yaw=ctl.pawn:K2_GetActorRotation().Yaw; snap.mount_safe=true
+      return snap
+    end
     if snap.travel~='foot' or snap.onfoot~=true then return nil end
     local p=free_player(false)
     if not p or p:GetFullName()~=snap.actor then return nil end

@@ -240,10 +240,10 @@ local function tick()
       -- ClientRestart can be mounting/dismounting. Only keep a profile if the same
       -- live rider, identity, map and a short physical transition are established.
       if not (identity and current and identity.name==current.name and identity.house==current.house and Flight.same_rider_transition(last_snapshot,snap)) then
-        reset_session('ClientRestart without verified broom transition')
+        reset_session('ClientRestart without verified riding transition')
       else
-        restart_pending=false; Observe.reset(observer); Life.reset(life); Shared.reset(shared); Flight.reset(flight); Travel.reset(journey); if not C.broom_field_trips then Field.reset(field) end; field_cache={map=nil,id=nil,target=nil,wall=0}
-        log('Verified same-rider broom transition')
+        restart_pending=false; Observe.reset(observer); Life.reset(life); Shared.reset(shared); Flight.reset(flight); Travel.reset(journey); if not C.broom_field_trips and not C.mount_field_trips then Field.reset(field) end; field_cache={map=nil,id=nil,target=nil,wall=0}
+        log('Verified same-rider transport transition')
       end
     end
     if snap and actor and actor~=snap.actor then reset_session('pawn changed') end
@@ -335,6 +335,7 @@ local function tick()
     else Flight.reset(flight) end
     if C.observe_journeys and identity and not suspended and not restart_pending and not store.locked and (s.journey_daily[c.day] or 0)<6 then
       local v=Game.travel_snapshot(snap)
+      if v and v.travel=='mount' and not C.observe_mount_journeys then v=nil end
       local rows=Travel.due(journey,v) and Game.landmarks(v.map) or nil
       local e=Travel.sample(journey,v,rows,store.count+1)
       if e and commit(e) then log('Verified journey: '..e.subject..' -> '..e.spell..' | '..e.amount..' m') end
@@ -392,16 +393,17 @@ local function tick()
         local live=false
         if Field.arrival_candidate(t,snap,target) then target=Game.landmark(snap.map,t.target); live=target~=nil end
         local field_snap=snap
-        if C.broom_field_trips and snap.travel=='broom' then field_snap=Game.course_snapshot(snap); if field_snap then field_snap.air_safe=true end end
-        local e=Field.sample(field,t,field_snap,target,live,C.broom_field_trips)
-        if not e and field_snap and field_snap.travel=='broom' and t.activity=='solo' and (not field_cache.hint_wall or now-field_cache.hint_wall>=10 or now<field_cache.hint_wall) then
+        if C.broom_field_trips and snap.travel=='broom' then field_snap=Game.course_snapshot(snap); if field_snap then field_snap.air_safe=true end
+        elseif C.mount_field_trips and snap.travel=='mount' then field_snap=Game.travel_snapshot(snap) end
+        local e=Field.sample(field,t,field_snap,target,live,C.broom_field_trips,C.mount_field_trips)
+        if not e and field_snap and (field_snap.travel=='broom' or field_snap.travel=='mount') and t.activity=='solo' and (not field_cache.hint_wall or now-field_cache.hint_wall>=10 or now<field_cache.hint_wall) then
           local hint=Field.hint(t,field_snap,target)
           if hint then field_cache.hint_wall=now; notify(hint) end
         end
         if e then
           local completed=commit(e); Field.reset(field)
           if completed and C.school_expeditions and C.auto_expedition_legs and t.chain and (s.field_counts[c.day] or 0)<3 then
-            local next_e,msg,next_target=Field.next_leg(s,c,snap,Game.landmarks(snap.map),store.count+1,t,C.broom_field_trips)
+            local next_e,msg,next_target=Field.next_leg(s,c,snap,Game.landmarks(snap.map),store.count+1,t,C.broom_field_trips,C.mount_field_trips)
             if next_e and commit(next_e) then
               field_cache={map=snap.map,id=next_target.id,target=next_target,wall=os.time()}
               -- No automatic waypoint: existing quests and user navigation remain untouched.
@@ -545,9 +547,16 @@ if C.daily_contracts or C.weekly_projects or C.care_jobs then
     local c=clock(); local current=Game.identity()
     if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
     local n,p=0,0
-    if C.care_jobs and C.observe_beasts and not s.care_jobs[c.day] then
-      local e,target=CareJobs.choose(s,c,Game.care_job_targets())
-      if e and commit(e) then notify('Поручение смотрителя: покорми и вычеши '..target.species..' #'..target.uid) end
+    if C.care_jobs and C.observe_beasts then
+      local job=s.care_jobs[c.day]
+      if not job or job.status=='open' then
+        local rows=Game.care_job_targets()
+        if not job then
+          local e,target=CareJobs.choose(s,c,rows)
+          if e and commit(e) then job=s.care_jobs[c.day]; notify('Поручение смотрителя: покорми и вычеши '..target.species..' #'..target.uid) end
+        end
+        if job then notify(CareJobs.hint(job,rows) or 'Выбранное существо сейчас не обнаружено рядом') end
+      end
     end
     if C.daily_contracts then for _,e in ipairs(Contracts.offers(s,c,C)) do if commit(e) then n=n+1 end end end
     if C.weekly_projects then for _,e in ipairs(Projects.offers(s,c,C)) do if commit(e) then p=p+1 end end end
@@ -617,12 +626,13 @@ if C.field_trips then
     end
     local snap=Game.snapshot(c,C)
     if not snap then return end
-    if C.broom_field_trips and snap.travel=='broom' then snap=Game.course_snapshot(snap); if not snap then return end; snap.air_safe=true end
-    local e,msg,target=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,C.school_expeditions,C.broom_field_trips)
+    if C.broom_field_trips and snap.travel=='broom' then snap=Game.course_snapshot(snap); if not snap then return end; snap.air_safe=true
+    elseif C.mount_field_trips and snap.travel=='mount' then snap=Game.travel_snapshot(snap); if not snap then return end end
+    local e,msg,target=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,C.school_expeditions,C.broom_field_trips,C.mount_field_trips)
     if not e then notify(msg); return end
     if commit(e) then
       Field.reset(field); field_cache={map=snap.map,id=target.id,target=target,wall=os.time()}
-      if snap.travel=='broom' then
+      if snap.travel=='broom' or snap.travel=='mount' then
         local hint=Field.hint(s.field_trip,snap,target); if hint then notify(hint) end
       elseif C.experimental_field_navigation then
         if Game.field_route(snap.map,target.id) then notify('Игровой маршрут к ориентиру установлен') else log('Existing route or unavailable navigation; not overridden') end

@@ -145,7 +145,8 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
     field[#field+1]='Цель: '..t.target
     field[#field+1]='Начальная дистанция: '..t.distance..' м'
     field[#field+1]=t.npc and ('Спутник: '..label(cfg,t.npc)) or 'Самостоятельное поручение'
-    field[#field+1]=cfg.broom_field_trips and not t.npc and 'Доберись пешком или на метле, приземлись и побудь у ориентира. В полёте — направление и высота в HUD.' or 'Доберись пешком и побудь у ориентира.'
+    local transport=not t.npc and ((cfg.broom_field_trips and ' / на метле' or '')..(cfg.mount_field_trips and ' / на ездовом существе' or '')) or ''
+    field[#field+1]='Доберись пешком'..transport..', спешься и побудь у ориентира.'
   elseif s.field_daily[c.day] and not s.academy.completed and (not cfg.school_expeditions or (s.field_counts[c.day] or 0)>=3) then field[#field+1]='Сегодняшнее поручение выполнено.'
   else field[#field+1]='Нет активного поручения. Ctrl+F5 — взять.' end
   field[#field+1]='Посещено целей сегодня: '..(s.field_counts[c.day] or 0)..(cfg.school_expeditions and not s.academy.completed and '/3' or '')

@@ -76,6 +76,8 @@ return {
   meeting_companion_npcs={}, -- exact permitted NPC IDs; empty denies all
   field_trips=true,
   broom_field_trips=true, -- solo field travel by real broom; land and stay at destination to finish
+  mount_field_trips=true, -- confirmed active creature mount; dismount at target
+  observe_mount_journeys=true, -- separate real ground/air transport, no native writes
   school_expeditions=true, -- up to three distinct live destinations per day; no fast travel credit
   auto_expedition_legs=true, -- continue after actual arrival; same participants, no automatic waypoint
   experimental_field_navigation=false, -- explicit key only; never replace existing path

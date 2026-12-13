@@ -1,5 +1,6 @@
 -- Broom practice measured from the controlled broom, never NPCs or scripted estimates.
 local F={}
+local Mount=require('lh_mount')
 local function finite(n) return type(n)=='number' and n==n and math.abs(n)<100000000 end
 local function pos(p) return p and finite(p.x) and finite(p.y) and finite(p.z) end
 local function d(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2) end
@@ -10,7 +11,8 @@ local function eligible(s)
 end
 function F.same_rider_transition(a,b)
   if not a or not b or not a.clock or not b.clock or not a.actor or a.actor~=b.actor or a.map~=b.map or not pos(a.pos) or not pos(b.pos) then return false end
-  if not ((a.travel=='broom' and b.travel=='foot') or (a.travel=='foot' and b.travel=='broom')) then return false end
+  local function riding(v) return v.travel=='broom' or Mount.verified(v) end
+  if not ((riding(a) and b.travel=='foot') or (a.travel=='foot' and riding(b))) then return false end
   local dt=b.clock.stamp-a.clock.stamp
   return dt>=0 and dt<=5 and b.wall>=a.wall and b.wall-a.wall<=6 and d(a.pos,b.pos)<=3000
 end

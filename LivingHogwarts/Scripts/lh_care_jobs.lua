@@ -36,6 +36,20 @@ function C.apply(s,e)
   else return false,'unknown care job' end
   return true
 end
+function C.hint(t,rows)
+  if not t or t.status~='open' then return nil end
+  local found
+  for _,v in ipairs(rows or {}) do
+    if v.uid==t.npc then
+      if found then return nil end
+      found=v
+    end
+  end
+  if not found or found.species~=t.species or found.sanctuary~=true or type(found.distance)~='number' or found.distance<0 or found.distance>25 then return nil end
+  local a=found.angle
+  local side=type(a)=='number' and (math.abs(a)<20 and 'прямо' or a>0 and ('правее '..math.floor(a)..'°') or ('левее '..math.floor(-a)..'°')) or 'ориентир'
+  return 'Существо: '..t.species..' #'..t.npc..' | '..math.floor(found.distance)..' м, '..side
+end
 function C.lines(s,c)
   local t=s.care_jobs[c.day]
   if not t then return 'Ctrl+F1 в виварии — выбрать находящееся рядом существо для ухода.' end
