@@ -64,6 +64,7 @@ local function evidence(e)
   elseif (e.kind=='social' or e.kind=='station_meeting') and ({study=true,meal=true,walk=true,relax=true,adventure=true})[e.activity] then return 'society','shared',e.activity
   end
 end
+P.source=evidence
 function P.track(s,e)
   local job,goal,token=evidence(e)
   if not job or not token or not int(e.minute,0,1439) then return end
