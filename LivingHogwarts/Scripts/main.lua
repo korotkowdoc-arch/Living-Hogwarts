@@ -185,7 +185,7 @@ local function commit(e)
   end
   if C.repair_jobs and e.kind=='repair' then
     local result=RepairJobs.complete(s,e)
-    if result and commit(result) then notify('Поручение по восстановлению выполнено | опыт мастера +3') end
+    if result and commit(result) then notify('Поручение по восстановлению выполнено | опыт мастера +3 | заработано 25 монет') end
   end
   -- Classroom evidence is sampled synchronously after a verified source event.
   -- No cached position or source from another character is accepted.
@@ -329,7 +329,7 @@ local function tick()
       if pending_task then
         local view=snap and Game.npc_activity_view(pending_task.entry.npc,snap.map)
         local result=NPCActivities.poll(npc_activities,snap,view)
-        if result and commit(result) then log('Native student station occupation verified: '..result.npc) end
+        if result and NPCActivities.confirm(npc_activities,result,commit(result)) then log('Native student station occupation verified: '..result.npc) end
       elseif not companion.pending and not companion.owned and NPCActivities.due(npc_activities,snap) then
         local entries={}; for _,e in ipairs(C.npc_daily_activities or {}) do entries[#entries+1]=e end
         if C.experimental_npc_auto_leisure then
@@ -634,13 +634,17 @@ if C.repair_jobs and C.observe_repairs then
     local c=clock(); local current=Game.identity()
     if not c or not current or not identity or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
     local job=s.repair_jobs[c.day]
+    if job and job.status=='done' then notify('Поручение по восстановлению сегодня уже выполнено'); return end
+    local rows=Game.repair_job_targets(c)
     if not job then
-      local e,target=RepairJobs.choose(s,c,Game.repair_job_targets(c))
+      local e,target=RepairJobs.choose(s,c,rows)
       if not e then notify('Нет подтверждённых повреждённых предметов поблизости'); return end
       if not commit(e) then return end
       job=s.repair_jobs[c.day]
       notify('Поручение: восстановить обнаруженный предмет в '..math.floor(target.distance)..' м обычным Репаро')
-    elseif job.status=='done' then notify('Поручение по восстановлению сегодня уже выполнено'); return end
+    end
+    local hint=RepairJobs.hint(job,rows)
+    if hint then notify(hint) else notify('Выбранный предмет сейчас не обнаружен поблизости') end
     if C.experimental_repair_job_navigation then
       if Game.repair_job_route(c,job) then notify('Маршрут к повреждённому предмету') else notify('Предмет или свободный маршрут сейчас недоступны') end
     end
