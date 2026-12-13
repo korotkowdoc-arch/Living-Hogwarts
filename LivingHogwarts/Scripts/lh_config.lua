@@ -21,6 +21,7 @@ return {
   academic_programme=true,
   npc_life=true,
   observe_npc_routines=true, -- nearby known NPC station history, read-only, session-only
+  persistent_npc_routines=true, -- max eight observations/day in profile; infer meeting window after three distinct days
   experimental_npc_navigation=false, -- F8: explicit waypoint to actual available NPC; never override active route
   observe_world_events=true,
   observe_stations=true, -- actual native station membership, optional compatibility with furniture mods
