@@ -55,6 +55,8 @@ local Terms=require('lh_terms')
 local Input=require('lh_input')
 local Zones=require('lh_zones')
 local Classwork=require('lh_classwork')
+local Teacher=require('lh_teacher')
+local teacher=Teacher.new()
 local Projects=require('lh_projects')
 local Mastery=require('lh_mastery')
 local Wages=require('lh_wages')
@@ -110,7 +112,7 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
+  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -165,6 +167,14 @@ local function commit(e)
   elseif e.kind=='meal_observed' then log('Completed player food animation: '..e.activity)
   elseif e.kind=='social' and e.activity=='study' then notify('Практика в компании: '..e.npc..' | доверие +2 (Living Hogwarts)')
   elseif e.kind=='social' and e.activity=='walk' then notify('Совместная прогулка: '..e.npc..' | доверие +2 (Living Hogwarts)') end
+  if C.observe_teachers and e.kind=='classwork' and not s.academy.completed then
+    local proof=safe('supervised practice',function()
+      local c=clock(); if not c then return nil end
+      local v=Game.teacher_view(Game.snapshot(c,C),Core.active(c,s),C)
+      return Teacher.evidence(teacher,s,e,v)
+    end)
+    if proof then commit(proof); notify('Практический результат в присутствии преподавателя') end
+  end
   -- Classroom evidence is sampled synchronously after a verified source event.
   -- No cached position or source from another character is accepted.
   if C.school_assessments then
@@ -268,6 +278,9 @@ local function tick()
         end
       end
     end
+    if C.observe_teachers and identity and not suspended and not restart_pending and not s.academy.completed then
+      Teacher.sample(teacher,Game.teacher_view(snap,Core.active(c,s),C))
+    else Teacher.reset(teacher) end
     if C.school_assessments and identity and not suspended and not s.academy.completed then
       local l=Core.active(c,s)
       if l then local e=Classwork.grade(s,c,l[3]); if e then commit(e) end end
@@ -582,6 +595,17 @@ end
 key('F9',function()
   local c=clock(); if c then Game.diagnostic(c,C,log) end
 end,true)
+if C.experimental_teacher_dialogue then
+  key('F11',function()
+    local c=clock(); local current=Game.identity()
+    if not c or not current or not identity or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house or dialogue.pending then return end
+    local v=Game.teacher_view(Game.snapshot(c,C),Core.active(c,s),C)
+    local entry=v and (C.teachers or {})[v.subject]
+    local asset=entry and v.distance<=3 and Game.dialogue_asset(v.npc,entry.dialogue)
+    if not asset or not Dialogue.request(dialogue,c,v.npc,asset,os.time(),Game.start_dialogue_asset) then notify('Учебный диалог сейчас недоступен'); return end
+    log('Native teacher conversation requested; awaiting observed start')
+  end,false)
+end
 key('F11',function()
   if not C.profile_path then log('No explicit profile configured'); return end
   local c=clock(); local current=Game.identity()
@@ -589,7 +613,7 @@ key('F11',function()
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
   release_mastery()
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
