@@ -36,6 +36,8 @@ local people=NPC.new()
 local astronomy=Astronomy.new()
 local Home=require('lh_home')
 local World=require('lh_world')
+local EventRoutes=require('lh_event_routes')
+local event_routes=EventRoutes.new()
 local Dialogue=require('lh_dialogue')
 local home=Home.new()
 local world=World.new()
@@ -108,7 +110,7 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
+  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -244,7 +246,7 @@ local function tick()
     if C.broom_courses and course.run then
       local v=identity and not suspended and not restart_pending and Game.course_snapshot(snap) or nil
       local target=BroomCourse.current(course)
-      local live=v and target and Game.landmark(v.map,target.id) or nil
+      local live=v and target and BroomCourse.arrival_candidate(course,v) and Game.landmark(v.map,target.id) or nil
       local e,msg=BroomCourse.sample(course,v,live,store.count+1)
       if e then commit(e) elseif msg then notify(msg) end
       if course.run and v and (not course.run.last_hint or v.wall-course.run.last_hint>=8 or msg) then
@@ -566,6 +568,16 @@ key('F12',function()
   end
   notify(string.format('Мастерство: зельевар %d | травник %d | торговец %d',Core.career_rank(s,'potions'),Core.career_rank(s,'herbology'),Core.career_rank(s,'trade')))
 end,true)
+if C.experimental_world_event_routes then
+  key('F9',function()
+    local c=clock(); local current=Game.identity()
+    if not c or not current or not identity or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+    local snap=Game.snapshot(c,C)
+    local target=EventRoutes.choose(event_routes,c,snap,Game.event_locations())
+    if not target then notify('Поблизости нет недавно загруженного и подтверждённого события'); return end
+    if Game.event_route(target) then notify('Маршрут к наблюдавшемуся событию: '..target.id) else notify('Событие недоступно или уже выбран другой маршрут') end
+  end,false)
+end
 key('F9',function()
   local c=clock(); if c then Game.diagnostic(c,C,log) end
 end,true)
@@ -576,7 +588,7 @@ key('F11',function()
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
   release_mastery()
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
@@ -701,11 +713,24 @@ local function probes()
       end)
     end)
   end
-  if C.observe_world_events then
+  if C.experimental_world_event_routes then
+    hook('/Script/Phoenix.WorldEventManager:OnWorldEventLoaded',function() end,function(ctx,location)
+      safe('world event loaded',function()
+        if identity and not suspended and not restart_pending and registered['/Script/Phoenix.WorldEventLocationActor:OnEventNaturalEnd'] and registered['/Script/Phoenix.WorldEventLocationActor:MarkEventAsCompleted'] then EventRoutes.loaded(event_routes,Game.event_location(location:get()),clock()) end
+      end)
+    end)
+    hook('/Script/Phoenix.WorldEventLocationActor:OnEventNaturalEnd',function(ctx)
+      safe('world event ended',function() EventRoutes.ended(event_routes,Game.event_location(ctx:get())) end)
+    end)
+  end
+  if C.observe_world_events or C.experimental_world_event_routes then
     hook('/Script/Phoenix.WorldEventLocationActor:MarkEventAsCompleted',function(ctx)
-      safe('world event pre',function() if identity and not suspended and not restart_pending then World.before(world,Game.world_event_context(ctx:get()),clock()) end end)
+      safe('world event pre',function() if C.observe_world_events and identity and not suspended and not restart_pending then World.before(world,Game.world_event_context(ctx:get()),clock()) end end)
     end,function(ctx)
-      safe('world event post',function() if identity and not suspended and not restart_pending then local e=World.after(world,Game.world_event_context(ctx:get()),clock()); if e then commit(e) end end end)
+      safe('world event post',function()
+        if C.experimental_world_event_routes then EventRoutes.ended(event_routes,Game.event_location(ctx:get())) end
+        if C.observe_world_events and identity and not suspended and not restart_pending then local e=World.after(world,Game.world_event_context(ctx:get()),clock()); if e then commit(e) end end
+      end)
     end)
   end
   if C.observe_astronomy then
