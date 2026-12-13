@@ -33,16 +33,22 @@ task.player_station='player_chair'
 s.meetings['100:student']={day=100,npc='student',activity='outing',status='planned',start=720,finish=800}
 v=snap(300); v.station={key='player_chair',kind='lounge'}
 assert(not A.holds_meeting(s,v.clock,{task},allow))
+assert(not A.leisure_plan(s,v.clock,allow))
+assert(not A.holds_meeting(s,v.clock,{},allow,true))
 assert(not A.select(a,s,v,{task},allow),'outing must complete travel before paired station task')
 s.meetings['100:student'].stages={travel='walk'}
 v.wall=315
 assert(A.holds_meeting(s,v.clock,{task},allow))
+assert(A.leisure_plan(s,v.clock,allow)==s.meetings['100:student'])
+assert(A.holds_meeting(s,v.clock,{},allow,true))
 assert(A.select(a,s,v,{task},allow)==task)
 assert(A.apply(s,assert(A.intent(task,v))))
 A.result(a,task,v,target,true)
 assert(not A.partner(a,v,'student'))
 local result=assert(A.poll(a,v,{actor=target.actor,entity=target.entity,map=target.map,key='chair',transit=false,waiting=false}))
 assert(A.apply(s,result))
+assert(not A.leisure_plan(s,v.clock,allow))
+assert(not A.holds_meeting(s,v.clock,{},allow,true))
 assert(A.partner(a,v,'student')=='chair')
 assert(not A.partner(a,v,'other'))
 A.reset(a); s.npc_tasks={}; s.meetings={}; task.player_station=nil
