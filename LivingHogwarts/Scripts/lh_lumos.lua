@@ -8,7 +8,7 @@ end
 local function same(a,b)
   return good(a) and good(b) and a.actor==b.actor and a.tool==b.tool and a.ember==b.ember and a.map==b.map
 end
-function L.new() return {} end
+function L.new() return {blocked={}} end
 function L.reset(l) l.previous=nil; l.seconds=0; l.minutes=0; l.emitted=false end
 function L.sample(l,s,v)
   local p=l.previous
@@ -29,26 +29,36 @@ local function light(v)
 end
 local function match(a,b) return light(a) and light(b) and a.actor==b.actor and a.tool==b.tool and a.ember==b.ember and a.map==b.map and a.component==b.component end
 local function close(a,b) return num(a) and num(b) and math.abs(a-b)<0.05 end
+local function block(l,v)
+  l.blocked[v.ember]=true
+  local n=0; for _ in pairs(l.blocked) do n=n+1 end
+  if n>=256 then l.disabled=true end
+end
 function L.release(l,v,write)
   local o=l.owned; l.owned=nil
-  if o and match(o.view,v) and close(v.radius,o.applied) then return write(v,o.base) end
+  if not o then return nil end
+  if match(o.view,v) and close(v.radius,o.applied) then
+    local after=write(v,o.base)
+    if close(after,o.base) then return after end
+  end
+  block(l,o.view)
 end
 function L.effect(l,s,v,enabled,write)
   if l.owned then
-    if not match(l.owned.view,v) then l.blocked=l.owned.view.ember; l.owned=nil
-    elseif not close(v.radius,l.owned.applied) then l.blocked=v.ember; l.owned=nil
-    elseif not enabled or v.active~=true then local ember=v.ember; local base=l.owned.base; local after=L.release(l,v,write); if not close(after,base) then l.blocked=ember end; return
+    if not match(l.owned.view,v) then block(l,l.owned.view); l.owned=nil
+    elseif not close(v.radius,l.owned.applied) then block(l,v); l.owned=nil
+    elseif not enabled or v.active~=true then L.release(l,v,write); return
     else return end
   end
-  if not enabled or not good(v) or not light(v) or l.blocked==v.ember or L.rank(s)==0 then return end
+  if not enabled or l.disabled or not good(v) or not light(v) or l.blocked[v.ember] or L.rank(s)==0 then return end
   local radius=v.radius*(1+0.1*L.rank(s))
   if radius>10000 then return end
   local after=write(v,radius)
   if close(after,radius) then l.owned={view=v,base=v.radius,applied=radius}
-  else l.blocked=v.ember end
+  else block(l,v) end
 end
 function L.apply(s,e)
-  if e.id~='lumos_use:'..e.day or e.spell~='lumos' or e.subject~='charms' or e.amount~=30 or e.reason~='continuous_light' or type(e.minute)~='number' or e.minute<0 or e.minute>=1440 or s.lumos_days[e.day] then return false,'invalid continuous light evidence' end
+  if e.id~='lumos_use:'..e.day or e.spell~='lumos' or e.subject~='charms' or e.amount~=30 or e.reason~='continuous_light' or type(e.minute)~='number' or e.minute~=math.floor(e.minute) or e.minute<0 or e.minute>=1440 or s.lumos_days[e.day] then return false,'invalid continuous light evidence' end
   s.lumos_days[e.day]=true; s.lumos_total=s.lumos_total+1
   return true
 end
