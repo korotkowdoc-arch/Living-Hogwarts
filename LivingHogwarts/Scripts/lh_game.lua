@@ -1100,7 +1100,6 @@ local function furniture_selection(cfg,player,expected)
       if not valid(o) or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=v.map then return end
       local sc=o:GetStationComponent()
       if not valid(sc) or sc:IsStationActive()~=true then return end
-      if not vacant_station(sc) then return end
       local prop=sc:GetPropType()
       local library=({[4]=true,[5]=true,[54]=true,[60]=true})[prop]==true
       local dining=({[18]=true,[23]=true,[24]=true,[25]=true,[61]=true,[62]=true})[prop]==true
@@ -1114,7 +1113,7 @@ local function furniture_selection(cfg,player,expected)
       local tr=sc:GetConnectionStartTransform(idx)
       local at=tr.Translation
       local d=(pp.x-at.X)^2+(pp.y-at.Y)^2+(pp.z-at.Z)^2
-      if d>200^2 then return end
+      if d>200^2 or not vacant_station(sc) then return end
       rows[#rows+1]={actor=v.actor,map=v.map,key=sc:GetFullName(),name=o:GetFullName(),kind=kind,action=entry.action,index=idx,distance=math.sqrt(d)}
     end)
   end

@@ -723,7 +723,6 @@ key('F11',function()
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
   release_mastery()
-  if lumos.owned then Lumos.release(lumos,Game.lumos_view(c,true),Game.lumos_radius) end; Lumos.reset(lumos)
   if lumos.owned then Lumos.release(lumos,Game.lumos_view(c,true),Game.lumos_radius) end; Lumos.reset(lumos); Lumos.reset_mode(lumos)
   store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
