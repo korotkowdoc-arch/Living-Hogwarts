@@ -16,14 +16,21 @@ local targets={}
 for i=1,3 do targets[i]={id='target'..i,map='m',pos={x=i*5000,y=0,z=0},available=true} end
 assert(not F.offer(s,snap(0,0).clock,snap(0,0),{targets[1],targets[1]},1,true))
 local time=0
+local previous=nil
 for leg=1,3 do
   local start=(leg-1)*5000
   local a=snap(time,start)
-  local offer,_,target=F.offer(s,a.clock,a,targets,leg,true)
+  local offer,msg,target
+  if previous then
+    local changed=snap(time,start); changed.companion={id='poppy',pos={x=start+100,y=0,z=0}}
+    assert(not F.next_leg(s,a.clock,changed,targets,leg,previous),'do not silently switch participants')
+    offer,msg,target=F.next_leg(s,a.clock,a,targets,leg,previous)
+  else offer,msg,target=F.offer(s,a.clock,a,targets,leg,true) end
   assert(offer and offer.kind=='field_offer_chain' and target.id=='target'..leg)
   apply(offer)
   local t=assert(F.active(s,a.clock))
   assert(t.chain and t.ordinal==leg)
+  assert(not F.next_leg(s,a.clock,a,targets,leg+10,t),'uncompleted leg cannot advance')
   F.reset(f)
   local event
   for i=0,20 do
@@ -33,10 +40,12 @@ for leg=1,3 do
   end
   assert(event)
   apply(event)
+  previous=t
 end
 assert(s.field_counts[100]==3 and s.points.ravenclaw==2 and s.career.explorer==9)
 local a=snap(time,15000)
 assert(not F.offer(s,a.clock,a,targets,10,true))
+assert(not F.next_leg(s,a.clock,a,targets,10,previous))
 assert(not C.apply(s,{id='fourth',kind='field_offer_chain',day=100,minute=a.clock.minute,reason='fourth',spell=F.map_id('m'),activity='solo',amount=100}))
 local replay=C.new('ravenclaw')
 for _,e in ipairs(log) do assert(C.apply(replay,assert(J.decode(assert(J.encode(e)))))) end
