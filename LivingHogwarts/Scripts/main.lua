@@ -56,6 +56,10 @@ local Classwork=require('lh_classwork')
 local Projects=require('lh_projects')
 local Mastery=require('lh_mastery')
 local Wages=require('lh_wages')
+local Sleep=require('lh_sleep')
+local sleep=Sleep.new()
+local BroomCourse=require('lh_broom_course')
+local course=BroomCourse.new()
 local Routines=require('lh_routines')
 local SpellCooldown=require('lh_spell_cooldown')
 local spell_cooldown=SpellCooldown.new()
@@ -104,7 +108,7 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
+  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -142,6 +146,8 @@ local function commit(e)
   elseif e.kind=='station_life' then log('Verified native station activity: '..e.reason)
   elseif e.kind=='social' and e.activity=='relax' then notify('Совместный отдых: '..e.npc..' | доверие +2')
   elseif e.kind=='social' and e.activity=='meal' then notify('Совместное время за столом: '..e.npc..' | доверие +1')
+  elseif e.kind=='bed_sleep' then notify('Подтверждён непрерывный сон в своей кровати')
+  elseif e.kind=='broom_course' then notify('Полёт завершён: '..e.score..' сек. | '..e.amount..' м | опыт лётчика +3')
   elseif e.kind=='home_wait' then notify('Ожидание до утра завершено')
   elseif e.kind=='world_seen' then log('Witnessed native event completion: '..e.reason)
   elseif e.kind=='meet_plan' or e.kind=='meet_plan_routine' then notify('Личный план встречи: '..e.npc..' | '..NPC.activity_labels[e.activity or 'any']..(e.kind=='meet_plan_routine' and ' | время по наблюдениям' or '')..' | дневник Ctrl+F4')
@@ -227,6 +233,23 @@ local function tick()
     end
     if C.experimental_furniture and identity and not suspended and (furniture.request or furniture.owned) then
       local msg=Furniture.poll(furniture,Game.furniture_view(),os.time()); if msg then notify(msg) end
+    end
+    if C.observe_bed_sleep and identity and not suspended and not restart_pending then
+      local v=Game.sleep_view(snap)
+      local e=Sleep.sample(sleep,v); if e then commit(e) end
+      if C.experimental_furniture and not furniture.request and Sleep.wake(sleep,v,furniture.owned,C.experimental_morning_wake) then
+        notify(Furniture.press(furniture,Game.furniture_view(),nil,os.time(),function() return false end,Game.furniture_leave))
+      end
+    else Sleep.reset(sleep) end
+    if C.broom_courses and course.run then
+      local v=identity and not suspended and not restart_pending and Game.course_snapshot(snap) or nil
+      local target=BroomCourse.current(course)
+      local live=v and target and Game.landmark(v.map,target.id) or nil
+      local e,msg=BroomCourse.sample(course,v,live,store.count+1)
+      if e then commit(e) elseif msg then notify(msg) end
+      if course.run and v and (not course.run.last_hint or v.wall-course.run.last_hint>=8 or msg) then
+        course.run.last_hint=v.wall; local hint=BroomCourse.hint(course,v); if hint then notify(hint) end
+      end
     end
     if C.npc_life and identity and not suspended then
       for _,e in ipairs(NPC.completions(s,c)) do commit(e) end
@@ -422,6 +445,17 @@ local function open_guide()
   if result~='shown' then log(p.title..'\n'..p.body); notify(p.title..' | Полная страница в UE4SS.log') end
 end
 key('F4',open_guide,true)
+if C.broom_courses then
+  key('F4',function()
+    local c=clock(); local current=Game.identity()
+    if not c or not current or not identity or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+    if course.run then BroomCourse.reset(course); notify('Учебный полёт отменён'); return end
+    if (s.broom_courses[c.day] or {}).count==3 then notify('Три учебных полёта сегодня уже завершены'); return end
+    local v=Game.course_snapshot(Game.snapshot(c,C))
+    if not v or not BroomCourse.start(course,v,Game.landmarks(v.map)) then notify('Для маршрута нужны управляемая метла и три доступных ориентира поблизости'); return end
+    notify(BroomCourse.hint(course,v) or 'Учебный полёт начат')
+  end,false)
+end
 if C.gamepad_guide and C.gamepad_guide.enabled then
   if not Input.validate(C.gamepad_guide) then log('Invalid gamepad journal chord; disabled')
   else
@@ -542,7 +576,7 @@ key('F11',function()
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
   release_mastery()
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
