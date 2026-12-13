@@ -10,10 +10,26 @@ local function safe(v)
   return v and v.clock and v.travel=='foot' and v.asleep==false and v.combat==false and type(v.actor)=='string' and type(v.map)=='string' and type(v.wall)=='number'
 end
 local function entry(e)
-  return type(e)=='table' and id(e.id) and id(e.npc) and kinds[e.activity] and type(e.station)=='string' and #e.station<=512 and int(e.start,0,1439) and int(e.finish,e.start+10,1439) and int(e.action,1,1000) and int(e.connection,0,30) and int(e.duration,10,30) and int(e.speed,0,300) and (e.player_station==nil or type(e.player_station)=='string')
+  return type(e)=='table' and id(e.id) and id(e.npc) and kinds[e.activity] and type(e.station)=='string' and #e.station>0 and #e.station<=512 and int(e.start,0,1439) and int(e.finish,e.start+10,1439) and int(e.action,1,1000) and int(e.connection,0,30) and int(e.duration,10,30) and int(e.speed,0,300) and (e.player_station==nil or (type(e.player_station)=='string' and #e.player_station>0 and #e.player_station<=512))
 end
 function A.due(a,v)
   return safe(v) and not a.pending and (not a.wall or v.wall>=a.wall and v.wall-a.wall>=15)
+end
+-- Reserve the leisure part of a plan for actual station activity, rather
+-- than auto-assigning the same NPC as a follower at the same time.
+function A.holds_meeting(s,c,entries,allow)
+  local t
+  for _,v in pairs(s.meetings or {}) do
+    if v.day==c.day and v.status=='planned' and not v.evidence and c.minute>=v.start and c.minute<=v.finish then
+      if t then return false end; t=v
+    end
+  end
+  if not t or not allow or allow[t.npc]~=true then return false end
+  if t.activity=='outing' and not (t.stages or {}).travel then return false end
+  for _,e in ipairs(entries or {}) do
+    if entry(e) and e.player_station and e.npc==t.npc and c.minute>=e.start and c.minute<e.finish-5 and (t.activity==e.activity or t.activity=='any' or t.activity=='outing' and not (t.stages or {}).activity) then return true end
+  end
+  return false
 end
 function A.select(a,s,v,entries,allow)
   if not safe(v) or a.pending then return nil end
@@ -34,7 +50,7 @@ function A.select(a,s,v,entries,allow)
   for _,e in ipairs(entries or {}) do
     if entry(e) and allow and allow[e.npc]==true and c.minute>=e.start and c.minute<e.finish-5 and not a.attempted[e.id] and (not a.deferred[e.id] or v.wall>=a.deferred[e.id]) and not (s.npc_tasks or {})[c.day..':'..e.npc] then
       local meet=e.player_station~=nil
-      local suitable=not active and not meet or active and meet and active.npc==e.npc and (active.activity==e.activity or active.activity=='any' or active.activity=='outing' and not (active.stages or {}).activity) and v.station and v.station.key==e.player_station and v.station.kind==kinds[e.activity]
+      local suitable=not active and not meet or active and meet and (active.activity~='outing' or (active.stages or {}).travel) and active.npc==e.npc and (active.activity==e.activity or active.activity=='any' or active.activity=='outing' and not (active.stages or {}).activity) and v.station and v.station.key==e.player_station and v.station.kind==kinds[e.activity]
       if suitable and (not chosen or (chosen.auto==true and e.auto~=true) or ((chosen.auto==true)==(e.auto==true) and e.id<chosen.id)) then chosen=e end
     end
   end
