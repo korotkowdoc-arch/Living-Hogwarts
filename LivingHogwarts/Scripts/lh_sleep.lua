@@ -4,7 +4,7 @@ local S={}
 function S.new() return {} end
 function S.reset(s) s.previous=nil; s.minutes=0; s.seconds=0; s.emitted=false; s.wake_attempted=false end
 local function good(v)
-  return v and v.clock and type(v.clock.stamp)=='number' and type(v.wall)=='number' and v.own==true and v.asleep==true and v.combat==false and type(v.actor)=='string' and type(v.key)=='string' and type(v.map)=='string'
+  return v and v.clock and type(v.clock.stamp)=='number' and v.clock.stamp==v.clock.stamp and type(v.wall)=='number' and v.wall==v.wall and v.own==true and v.asleep==true and v.combat==false and type(v.actor)=='string' and type(v.key)=='string' and type(v.map)=='string'
 end
 local function same(a,b) return a.actor==b.actor and a.map==b.map and a.key==b.key end
 function S.sample(s,v)
@@ -21,7 +21,7 @@ function S.sample(s,v)
   end
 end
 function S.wake(s,v,owned,enabled)
-  if enabled~=true or s.wake_attempted or not s.emitted or not good(v) or not owned or owned.kind~='bed' or not same(owned,v) or v.clock.minute<420 or v.clock.minute>=480 then return false end
+  if enabled~=true or s.wake_attempted or not s.emitted or not good(v) or not s.previous or not same(s.previous,v) or s.previous.clock.stamp~=v.clock.stamp or not owned or owned.kind~='bed' or not same(owned,v) or v.clock.minute<420 or v.clock.minute>=480 then return false end
   s.wake_attempted=true
   return true
 end
