@@ -15,6 +15,18 @@ function R.choose(s,c,rows)
   if not best then return nil end
   return {id='repair_job:'..c.day,kind='repair_job',day=c.day,minute=c.minute,reason=best.key,activity=best.map_key},best
 end
+function R.hint(job,rows)
+  local found
+  for _,v in ipairs(rows or {}) do
+    if v.key==job.target and v.map_key==job.map and v.broken==true and v.repairable==true and v.repairing==false then
+      if found then return nil end; found=v
+    end
+  end
+  if found and type(found.distance)=='number' and type(found.angle)=='number' then
+    local a=found.angle; local side=math.abs(a)<20 and 'прямо' or a>0 and ('правее '..math.floor(a)..'°') or ('левее '..math.floor(-a)..'°')
+    return 'Повреждённый предмет: '..math.floor(found.distance)..' м, '..side
+  end
+end
 function R.complete(s,e)
   local t=s.repair_jobs[e.day]
   if e.kind~='repair' or not t or t.status~='open' or t.target~=e.reason or e.minute<t.minute then return nil end
