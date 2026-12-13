@@ -1174,7 +1174,23 @@ function G.diagnostic(c,cfg,log)
     log(string.format('LOCATION map=%s pawn=%s x=%.1f y=%.1f z=%.1f',s.map,s.actor,s.pos.x,s.pos.y,s.pos.z))
     local room=G.room_context(s.map); if room then log('ROOM name='..room.name..' key='..room.key) end
   else log('Controlled player / map unavailable') end
-  if cfg.diagnostics then safe(function() G.nearby_stations(log) end) end
+  if cfg.diagnostics then
+    safe(function() G.nearby_stations(log) end)
+    safe(function()
+      if not s or s.travel~='foot' then return end
+      local nearby={}
+      for _,o in ipairs(FindAllOf('Biped_Character') or {}) do
+        safe(function()
+          local id=G.npc_id(o); if not id or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=s.map then return end
+          local p=pos(o); local d=(p.x-s.pos.x)^2+(p.y-s.pos.y)^2+(p.z-s.pos.z)^2
+          if d>1500^2 then return end
+          local sc=o:GetCurrentStation(); if valid(sc) then nearby[#nearby+1]={id=id,station=sc:GetFullName(),distance=d} end
+        end)
+      end
+      table.sort(nearby,function(a,b) return a.distance<b.distance end)
+      for i=1,math.min(20,#nearby) do local r=nearby[i]; log('NPC_STATION npc='..r.id..' station='..r.station..' distance_m='..math.floor(math.sqrt(r.distance)/100)) end
+    end)
+  end
   for _,class in ipairs(cfg.diagnostic_classes or {}) do
     local list=safe(function() return FindAllOf(class) end) or {}
     log('CLASS '..class..' count='..#list)
