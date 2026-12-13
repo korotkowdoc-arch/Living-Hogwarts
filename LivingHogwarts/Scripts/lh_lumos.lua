@@ -25,9 +25,9 @@ function L.rank(s)
   return n>=15 and 3 or n>=7 and 2 or n>=3 and 1 or 0
 end
 local function light(v)
-  return good(v) and type(v.component)=='string' and num(v.radius) and v.radius>=50 and v.radius<=10000
+  return v and type(v.actor)=='string' and type(v.tool)=='string' and type(v.ember)=='string' and type(v.map)=='string' and type(v.component)=='string' and num(v.radius) and v.radius>=50 and v.radius<=10000
 end
-local function match(a,b) return light(a) and light(b) and same(a,b) and a.component==b.component end
+local function match(a,b) return light(a) and light(b) and a.actor==b.actor and a.tool==b.tool and a.ember==b.ember and a.map==b.map and a.component==b.component end
 local function close(a,b) return num(a) and num(b) and math.abs(a-b)<0.05 end
 function L.release(l,v,write)
   local o=l.owned; l.owned=nil
@@ -37,10 +37,10 @@ function L.effect(l,s,v,enabled,write)
   if l.owned then
     if not match(l.owned.view,v) then l.owned=nil
     elseif not close(v.radius,l.owned.applied) then l.blocked=v.ember; l.owned=nil
-    elseif not enabled then L.release(l,v,write); return
+    elseif not enabled or v.active~=true then L.release(l,v,write); return
     else return end
   end
-  if not enabled or not light(v) or l.blocked==v.ember or L.rank(s)==0 then return end
+  if not enabled or not good(v) or not light(v) or l.blocked==v.ember or L.rank(s)==0 then return end
   local radius=v.radius*(1+0.1*L.rank(s))
   if radius>10000 then return end
   local after=write(v,radius)
