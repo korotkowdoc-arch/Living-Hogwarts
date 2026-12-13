@@ -829,6 +829,13 @@ function G.event_location(o)
     return {id=id,actor=actor,player=p:GetFullName(),map=map,distance=d}
   end)
 end
+function G.event_end_identity(o)
+  return safe(function()
+    if not valid(o) then return nil end
+    local id=G.item_id(o:GetLocatorName())
+    if id then return {id=id,actor=o:GetFullName()} end
+  end)
+end
 function G.event_locations()
   local rows={}
   for _,o in ipairs(FindAllOf('WorldEventLocationActor') or {}) do
