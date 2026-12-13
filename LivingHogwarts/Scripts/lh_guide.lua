@@ -108,7 +108,9 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   elseif s.field_daily[c.day] and not s.academy.completed and (not cfg.school_expeditions or (s.field_counts[c.day] or 0)>=3) then field[#field+1]='Сегодняшнее поручение выполнено.'
   else field[#field+1]='Нет активного поручения. Ctrl+F5 — взять.' end
   field[#field+1]='Посещено целей сегодня: '..(s.field_counts[c.day] or 0)..(cfg.school_expeditions and not s.academy.completed and '/3' or '')
-  if cfg.school_expeditions and not s.academy.completed then field[#field+1]='Учебная экспедиция: Ctrl+F5 — следующий доступный участок, каждый раз новый ориентир.' end
+  if cfg.school_expeditions and not s.academy.completed then
+    field[#field+1]=cfg.auto_expedition_legs and 'Учебная экспедиция: следующий доступный участок выбирается после прибытия автоматически, если состав участников не изменился.' or 'Учебная экспедиция: Ctrl+F5 — следующий доступный участок, каждый раз новый ориентир.'
+  end
   if s.academy.completed then field[#field+1]='Свободные экспедиции: новая цель после каждой завершённой, без повторного зачёта того же места за день.' end
   field[#field+1]='Ctrl+F3 — отменить активное поручение.'
   if cfg.experimental_field_navigation then field[#field+1]='Ctrl+F5 при активном поручении — запросить путь, если другой маршрут не задан.' end
