@@ -113,7 +113,7 @@ local function release_mastery()
 end
 local function reset_session(reason)
   release_mastery()
-  Lumos.release(lumos,Game.lumos_view(clock()),Game.lumos_radius); Lumos.reset(lumos)
+  if lumos.owned then Lumos.release(lumos,Game.lumos_view(clock(),true),Game.lumos_radius) end; Lumos.reset(lumos)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
   guide_index=0; meeting_activity='any'; Game.reset_guide()
@@ -249,11 +249,11 @@ local function tick()
       Mastery.tick(mastery,Game.cooldown_view(),s,C.experimental_magic_mastery and identity~=nil and not suspended and not restart_pending and snap~=nil,Game.cooldown_write)
     end
     if (C.observe_lumos or lumos.owned) and identity and not suspended and not restart_pending then
-      local v=Game.lumos_view(c)
+      local v=Game.lumos_view(c,C.experimental_lumos_radius or lumos.owned~=nil)
       local e=Lumos.sample(lumos,s,v and v.safe==true and v or nil)
       if C.observe_lumos and e and commit(e) then notify('Практика Люмос: подтверждённое использование света') end
       Lumos.effect(lumos,s,v,C.experimental_lumos_radius and v and v.safe==true,Game.lumos_radius)
-    elseif lumos.owned then Lumos.release(lumos,Game.lumos_view(c),Game.lumos_radius); Lumos.reset(lumos) end
+    elseif lumos.owned then Lumos.release(lumos,Game.lumos_view(c,true),Game.lumos_radius); Lumos.reset(lumos) end
     Repair.expire(repair,c,os.time())
     local msg=Core.tick(s,c)
     if msg then notify(msg) end
@@ -691,7 +691,7 @@ key('F11',function()
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
   release_mastery()
-  Lumos.release(lumos,Game.lumos_view(c),Game.lumos_radius); Lumos.reset(lumos)
+  if lumos.owned then Lumos.release(lumos,Game.lumos_view(c,true),Game.lumos_radius) end; Lumos.reset(lumos)
   store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
