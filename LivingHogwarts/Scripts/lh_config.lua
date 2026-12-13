@@ -25,7 +25,9 @@ return {
   experimental_npc_greetings=false, -- F6: native greeting requests, opt-in
   experimental_meeting_greetings=false, -- automatic native greeting request only for a nearby planned, allowed NPC
   greeting_npcs={}, -- exact lower-case character IDs -> true
-  currency=nil, -- verified exact {item=...,holder=...,variation=...}; read-only
+  currency=nil, -- exact {item=...,holder=...,variation=...} verified on installed game
+  experimental_native_wages=false, -- Ctrl+F12, requires persistent profile and verified currency/reason
+  wage_reward_reason=nil, -- exact native EInventoryChangeReason for rewards; never guess
   experimental_furniture=false, -- F3, separate test save
   experimental_auto_furniture=false, -- discover own bed / native chair predicates; explicit overrides take precedence
   furniture_actions={}, -- full Station name -> {kind='seat',action=146}; own bed: kind='bed',action=143
