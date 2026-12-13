@@ -108,6 +108,19 @@ function N.route_candidate(n,state,s)
   if best then return best end
   return nil,'Доступных знакомых поблизости нет'
 end
+-- Automatic greeting targets only a single active plan, never the nearest stranger.
+function N.greeting_candidate(n,state,s,allow)
+  if not N.fresh(n,s) or s.travel~='foot' or s.combat~=false or s.asleep~=false then return nil end
+  local target
+  for _,t in pairs(state.meetings) do
+    if active(t,s.clock) then
+      if target then return nil end
+      target=t.npc
+    end
+  end
+  local v=target and n.list[target]
+  if v and allow and allow[target]==true and N.available(v) and v.distance<=3 then return target end
+end
 function N.history_lines(n,id)
   local rows={}
   for _,v in pairs((n.history or {})[id] or {}) do rows[#rows+1]=v end
