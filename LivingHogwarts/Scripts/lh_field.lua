@@ -45,6 +45,16 @@ function F.offer(state,c,s,landmarks,seq,expedition)
   if not id(npc) or dist(s.pos,s.companion and s.companion.pos)>700 then npc=nil end
   return {id='field_offer:'..c.day..':'..seq,kind=chain and 'field_offer_chain' or 'field_offer',day=c.day,minute=c.minute,reason=best.id,spell=map,activity=npc and 'companion' or 'solo',npc=npc,amount=math.floor(bestd/100)},nil,best
 end
+-- An accepted school expedition may advance automatically only after the
+-- preceding leg has actually been committed, with the same companion context.
+function F.next_leg(state,c,s,landmarks,seq,previous)
+  local t=state.field_trip
+  if not previous or not t or t.started~=previous.started or t.day~=c.day or t.status~='done' or not t.chain or state.academy.completed or (state.field_counts[c.day] or 0)>=3 then return nil end
+  local e,msg,target=F.offer(state,c,s,landmarks,seq,true)
+  if not e then return nil,msg end
+  if e.activity~=t.activity or e.npc~=t.npc then return nil,'Состав участников изменился; следующий участок можно выбрать вручную' end
+  return e,nil,target
+end
 function F.cancel(t,c,seq)
   if not t or t.day~=c.day or t.status~='active' then return nil end
   return {id='field_cancel:'..c.day..':'..seq,kind='field_cancel',day=c.day,minute=c.minute,reason=t.target,spell=t.map,activity=t.activity,npc=t.npc}
