@@ -31,10 +31,66 @@ function B.start(b,v,landmarks)
   b.run={points=points,index=1,previous=v,start=v.wall,metres=0,leg=0,actor=v.actor,map=v.map,broom=v.flight.actor}
   return true
 end
+-- Stable four-anchor race: start at a real landmark and use the same
+-- ordered route whenever the same set of loaded anchors is available.
+local function map_key(map)
+  local h=0; for i=1,#map do h=(h*131+map:byte(i))%2147483647 end
+  return 'map'..h
+end
+function B.key(map,start,a,b,c)
+  return table.concat({map,start,a,b,c},'|')
+end
+function B.start_race(b,v,landmarks,records)
+  if b.run or not good(v) then return false end
+  local counts,byid={},{}
+  for _,l in ipairs(landmarks or {}) do if target(l,v.map) then counts[l.id]=(counts[l.id] or 0)+1; byid[l.id]=l end end
+  local anchor,near
+  for id,l in pairs(byid) do
+    local d=dist(v.pos,l.pos)
+    if counts[id]==1 and d<=25 and (not near or d<near or (d==near and id<anchor.id)) then anchor,near=l,d end
+  end
+  if not anchor then return false end
+  local mk=map_key(v.map)
+  local function leg(a,z) local d=dist(a.pos,z.pos); return d>=100 and d<=700 end
+  local points,record
+  -- Prefer a previously completed route from this starting anchor.
+  for k,r in pairs(records or {}) do
+    if r.map==mk and r.start==anchor.id then
+      local a,c,d=byid[r.a],byid[r.b],byid[r.c]
+      if a and c and d and counts[a.id]==1 and counts[c.id]==1 and counts[d.id]==1 and leg(anchor,a) and leg(a,c) and leg(c,d) and (not record or k<record.key) then points={a,c,d}; record={key=k,best=r.best} end
+    end
+  end
+  if not points then
+    local used={[anchor.id]=true}; local budget=1500
+    local function search(from,depth)
+      if depth==4 then return {} end
+      local choices={}
+      for id,l in pairs(byid) do if counts[id]==1 and not used[id] and leg(from,l) then choices[#choices+1]={v=l,d=dist(from.pos,l.pos)} end end
+      table.sort(choices,function(a,b) if a.d~=b.d then return a.d<b.d end return a.v.id<b.v.id end)
+      for i=1,math.min(24,#choices) do
+        if budget<=0 then return nil end
+        budget=budget-1; local l=choices[i].v; used[l.id]=true
+        local tail=search(l,depth+1); used[l.id]=nil
+        if tail then table.insert(tail,1,l); return tail end
+      end
+    end
+    points=search(anchor,1)
+  end
+  if not points then return false end
+  b.run={points=points,index=1,previous=v,start=v.wall,metres=0,leg=0,actor=v.actor,map=v.map,broom=v.flight.actor,race={map=mk,anchor=anchor.id,best=record and record.best}}
+  return true
+end
+-- Segment/sphere intersection catches fast fly-throughs between samples.
+local function crosses(a,b,p)
+  local x,y,z=b.x-a.x,b.y-a.y,b.z-a.z
+  local len=x*x+y*y+z*z
+  local t=len>0 and math.max(0,math.min(1,((p.x-a.x)*x+(p.y-a.y)*y+(p.z-a.z)*z)/len)) or 0
+  return dist({x=a.x+t*x,y=a.y+t*y,z=a.z+t*z},p)<=25
+end
 function B.current(b) local r=b.run; return r and r.points[r.index] end
 function B.arrival_candidate(b,v)
   local t=B.current(b)
-  return t and good(v) and dist(v.pos,t.pos)<=25
+  return t and good(v) and b.run.previous and crosses(b.run.previous.pos,v.pos,t.pos)
 end
 function B.hint(b,v)
   local t=B.current(b)
@@ -45,7 +101,8 @@ function B.hint(b,v)
     local angle=(math.deg(math.atan(dy,dx))-v.yaw+180)%360-180
     direction=math.abs(angle)<20 and 'прямо' or angle>0 and ('правее '..math.floor(angle)..'°') or ('левее '..math.floor(-angle)..'°')
   end
-  return string.format('Полёт %d/3: %s | %d м, %s, высота %+d м',b.run.index,t.id,math.floor(dist(v.pos,t.pos)),direction,math.floor(dz/100))
+  local extra=b.run.race and (' | '..math.floor(v.wall-b.run.start)..' сек.'..(b.run.race.best and (' / рекорд '..b.run.race.best..' сек.') or '')) or ''
+  return string.format('Полёт %d/3: %s | %d м, %s, высота %+d м',b.run.index,t.id,math.floor(dist(v.pos,t.pos)),direction,math.floor(dz/100))..extra
 end
 function B.sample(b,v,live,seq)
   local r=b.run
@@ -56,12 +113,16 @@ function B.sample(b,v,live,seq)
   if dt<0 or dt>5 or wall<0 or wall>6 or d>math.max(15,wall*55) or (wall==0 and d>2) or v.wall-r.start>900 then B.reset(b); return nil,'Нарушена непрерывность полёта' end
   r.previous=v; r.metres=r.metres+d; r.leg=r.leg+d
   local t=r.points[r.index]
-  if dist(v.pos,t.pos)>25 or r.leg<65 then return nil end
+  if not crosses(p.pos,v.pos,t.pos) or r.leg<65 then return nil end
   if not target(live,r.map) or live.id~=t.id or dist(live.pos,t.pos)>2 then B.reset(b); return nil,'Ориентир больше не подтверждён' end
   if r.index<3 then r.index=r.index+1; r.leg=0; return nil,'Ориентир пройден: '..t.id end
   local seconds=v.wall-r.start
   B.reset(b)
   if seconds<10 or r.metres<200 or r.metres>50000 then return nil,'Результат не прошёл проверку' end
-  return {id='broom_course:'..v.clock.day..':'..seq,kind='broom_course',day=v.clock.day,minute=v.clock.minute,reason='three_landmarks',amount=math.floor(r.metres),score=math.floor(seconds)},'Маршрут завершён'
+  local e={id='broom_course:'..v.clock.day..':'..seq,kind='broom_course',day=v.clock.day,minute=v.clock.minute,reason='three_landmarks',amount=math.floor(r.metres),score=math.floor(seconds)}
+  if r.race then
+    e.kind='broom_race'; e.id='broom_race:'..v.clock.day..':'..seq; e.reason=r.race.map; e.activity=r.race.anchor; e.subject=r.points[1].id; e.spell=r.points[2].id; e.npc=r.points[3].id
+  end
+  return e,'Маршрут завершён'
 end
 return B
