@@ -98,11 +98,16 @@ function A.poll(a,v,view)
   if not view or view.actor~=p.target.actor or view.entity~=p.target.entity or view.map~=p.map then a.pending=nil; return nil end
   if p.accepted and view.key==p.target.key and view.transit==false and view.waiting==false then
     if not p.confirmed then
-      p.confirmed=true
       local e=p.entry
       return {id='npc_task_seen:'..p.day..':'..e.npc,kind='npc_task_seen',day=p.day,minute=v.clock.minute,npc=e.npc,activity=e.activity,reason=e.id}
     end
   elseif p.confirmed then a.pending=nil end
+end
+function A.confirm(a,e,committed)
+  local p=a.pending
+  if not p or not e or e.kind~='npc_task_seen' or e.npc~=p.entry.npc or e.reason~=p.entry.id or e.day~=p.day then return false end
+  if committed==true then p.confirmed=true; return true end
+  a.pending=nil; return false
 end
 function A.partner(a,v,npc)
   local p=a.pending
