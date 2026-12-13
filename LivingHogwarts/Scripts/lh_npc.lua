@@ -189,7 +189,9 @@ function N.track(state,e)
   if not (e.kind=='dialogue' or ((e.kind=='social' or e.kind=='station_meeting') and shared[e.activity]) or (e.kind=='field_done' and e.activity=='companion')) or not id(e.npc) or type(e.minute)~='number' then return end
   local t=state.meetings[e.day..':'..e.npc]
   local activity=e.kind=='dialogue' and 'talk' or e.kind=='field_done' and 'adventure' or e.activity
-  if N.accepts(t,activity) and e.minute>=t.start and e.minute<=t.finish then
+  -- Preserve the replay behavior of pre-outing ordinary plans.
+  local accepts=t and t.status=='planned' and ((t.activity=='outing' and N.accepts(t,activity)) or (t.activity~='outing' and (t.activity=='any' or t.activity==activity)))
+  if accepts and e.minute>=t.start and e.minute<=t.finish then
     t.evidence_by_id=t.evidence_by_id or {}
     t.evidence_by_id[e.id]={minute=e.minute,kind=e.kind}
     if t.activity=='outing' then
