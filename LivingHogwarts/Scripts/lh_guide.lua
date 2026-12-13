@@ -12,6 +12,7 @@ local Classwork=require('lh_classwork')
 local Projects=require('lh_projects')
 local Mastery=require('lh_mastery')
 local Wages=require('lh_wages')
+local Routines=require('lh_routines')
 local subjects={{'charms','Заклинания'},{'defence','Защита'},{'transfiguration','Трансфигурация'},{'potions','Зельеварение'},{'herbology','Травология'},{'beasts','Уход за существами'},{'astronomy','Астрономия'}}
 local careers={{'potions','Зельевар'},{'herbology','Травник'},{'beasts','Смотритель существ'},{'trade','Торговец'},{'forage','Сборщик'},{'explorer','Исследователь'},{'flight','Полёты'},{'artificer','Мастер восстановления'}}
 local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт',meeting='Запланированная встреча',station_meeting='Совместное время у игровой станции',relax='Совместный отдых',kindness='Доброжелательная реплика',insult='Оскорбление',apology='Извинение',interest='Выражен личный интерес',withdraw='Отказ от личного интереса'}
@@ -124,6 +125,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   pages[#pages+1]=page('Полевые поручения',field)
   pages[#pages+1]=page('Рабочие задания дня',Contracts.status(s,c))
   pages[#pages+1]=page('Заработок',Wages.lines(s,c,cfg.experimental_native_wages))
+  if cfg.npc_life and cfg.persistent_npc_routines then pages[#pages+1]=page('Привычки знакомых',Routines.lines(s,c,cfg.npc_labels)) end
   if cfg.weekly_projects then pages[#pages+1]=page('Долгосрочные проекты',Projects.lines(s,c,cfg)) end
   if npc_lines then
     if cfg.experimental_npc_navigation then npc_lines[#npc_lines+1]='F8 — путь к текущему месту участника встречи или ближайшего свободного знакомого.' end
