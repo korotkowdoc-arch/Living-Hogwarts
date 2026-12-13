@@ -57,7 +57,12 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   mastery[#mastery+1]=cfg.experimental_magic_mastery and 'Экспериментальный нативный коэффициент включён (не в дуэлях).' or 'Нативное влияние на перезарядку отключено.'
   if cfg.experimental_individual_cooldowns then mastery[#mastery+1]=cfg.experimental_magic_mastery and 'Индивидуальные эффекты блокируются общим коэффициентом.' or 'Индивидуальные эффекты: только настроенные игровые чары, один подтверждённый результат на применение.' end
   pages[#pages+1]=page('Мастерство заклинаний',mastery)
-  if cfg.school_assessments then pages[#pages+1]=page('Зачёты и оценки',Classwork.lines(s,c,subjects)) end
+  if cfg.school_assessments then
+    local assessment=Classwork.lines(s,c,subjects)
+    for _,sub in ipairs(subjects) do local v=s.supervised[c.day..':'..sub[1]]; if v then assessment[#assessment+1]=sub[2]..': результат в присутствии '..label(cfg,v.npc) end end
+    if cfg.experimental_teacher_dialogue then assessment[#assessment+1]='F11 — доступный авторский учебный диалог рядом с преподавателем.' end
+    pages[#pages+1]=page('Зачёты и оценки',assessment)
+  end
   if cfg.academic_programme then pages[#pages+1]=page('Учебная программа',Terms.lines(s,c)) end
   if cfg.school and cfg.school.experimental_navigation then pages[#pages+1]=page('Дорога на занятие',{'F7 — маршрут к точному игровому ориентиру кабинета.','Маршрут создаётся только при однозначном совпадении и отсутствии другого пути.'}) end
   local relations={}
