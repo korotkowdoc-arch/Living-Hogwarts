@@ -159,6 +159,9 @@ local function commit(e)
       if grade then commit(grade) end
     end
   end
+  if C.weekly_projects and Projects.source(e) then
+    for _,done in ipairs(Projects.completions(s,{day=e.day,minute=e.minute})) do commit(done) end
+  end
   -- Report verified outing progress only after its journal event commits.
   local meeting=e.npc and s.meetings[e.day..':'..e.npc]
   if meeting and meeting.activity=='outing' and meeting.status=='planned' and meeting.stages and not meeting.evidence then
