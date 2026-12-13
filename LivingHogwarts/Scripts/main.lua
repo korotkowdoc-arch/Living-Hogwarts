@@ -128,7 +128,7 @@ local function commit(e)
     local meeting=s.meetings[e.day..':'..e.npc]
     notify((meeting and meeting.activity=='outing' and 'Совместная прогулка и занятие завершены: ' or 'Встреча состоялась: ')..e.npc)
   elseif e.kind=='astronomy' then notify('Созвездие изучено: '..e.reason..' | +2 балла')
-  elseif e.kind=='field_offer' then notify('Полевое поручение: '..e.reason..' | '..e.amount..' м'..(e.npc and ' | '..e.npc or ''))
+  elseif e.kind=='field_offer' or e.kind=='field_offer_chain' then notify((e.kind=='field_offer_chain' and 'Экспедиция: участок '..s.field_trip.ordinal..'/3 | ' or 'Полевое поручение: ')..e.reason..' | '..e.amount..' м'..(e.npc and ' | '..e.npc or ''))
   elseif e.kind=='field_cancel' then notify('Полевое поручение отменено')
   elseif e.kind=='field_done' then notify('Полевое поручение выполнено'..((s.field_counts[e.day] or 0)==1 and ': +2 балла' or ': опыт исследователя')..(e.npc and ' | совместное приключение' or ''))
   elseif e.kind=='flight' then log('Verified broom flight: '..e.amount..' m')
@@ -362,10 +362,16 @@ if C.field_trips then
     local c=clock(); local current=Game.identity()
     if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
     local t=Field.active(s,c)
-    if t then notify('Активное поручение: '..t.target..' | Ctrl+F3 — отменить'); return end
+    if t then
+      local snap=Game.snapshot(c,C)
+      if C.experimental_field_navigation and snap and snap.travel=='foot' and snap.combat==false and snap.asleep==false and Field.map_id(snap.map)==t.map and Game.field_route(snap.map,t.target) then
+        notify('Игровой маршрут к текущему ориентиру установлен')
+      else notify('Активное поручение: '..t.target..' | Ctrl+F3 — отменить') end
+      return
+    end
     local snap=Game.snapshot(c,C)
     if not snap then return end
-    local e,msg,target=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1)
+    local e,msg,target=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,C.school_expeditions)
     if not e then notify(msg); return end
     if commit(e) then
       Field.reset(field); field_cache={map=snap.map,id=target.id,target=target,wall=os.time()}
