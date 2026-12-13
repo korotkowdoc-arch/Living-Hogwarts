@@ -33,7 +33,7 @@ function M.lines(s)
   table.sort(spells,function(a,b) return a.spell<b.spell end)
   for _,v in ipairs(spells) do out[#out+1]=v.spell..': '..M.rank(v.t)..'/3 | результаты '..v.t.hits end
   if #spells==0 then out[#out+1]='Пока нет подтверждённых эффектов.' end
-  out[#out+1]='Потенциальная прибавка к штатному коэффициенту перезарядки: '..math.floor(M.bonus(s)*1000+0.5)/10..'%'
+  out[#out+1]='Потенциальная прибавка к штатному коэффициенту перезарядки: '..(math.floor(M.bonus(s)*1000+0.5)/10)..'%'
   return out
 end
 function M.new() return {} end
