@@ -177,7 +177,7 @@ local function tick()
     end
     if C.npc_life and identity and not suspended then
       for _,e in ipairs(NPC.completions(s,c)) do commit(e) end
-      if snap and snap.travel=='foot' and snap.combat==false and NPC.has_active_meeting(s,c) then
+      if snap and snap.travel=='foot' and snap.combat==false and snap.asleep==false and (C.observe_npc_routines or NPC.has_active_meeting(s,c)) then
         if NPC.scan_due(people,snap) then NPC.update(people,snap,Game.nearby_npcs(snap,s.relationships,C)) end
         for _,msg in ipairs(NPC.alerts(people,s,snap,C)) do notify(msg) end
       end
@@ -294,6 +294,20 @@ if C.npc_life then
     if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house or not r or c.stamp-r.stamp<0 or c.stamp-r.stamp>5 then return end
     local e=NPC.plan(s,c,r.npc,meeting_activity); if e then commit(e) else notify('Нет доступного личного плана встречи на сегодня') end
   end,true)
+  if C.experimental_npc_navigation then
+    key('F8',function()
+      local c=clock(); local current=Game.identity()
+      if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+      local snap=Game.snapshot(c,C)
+      if not snap or snap.travel~='foot' or snap.combat~=false or snap.asleep~=false then return end
+      NPC.update(people,snap,Game.nearby_npcs(snap,s.relationships,C))
+      local target,msg=NPC.route_candidate(people,s,snap)
+      if not target then notify(msg); return end
+      if Game.npc_route(snap.map,target.id) then
+        notify('Маршрут к текущему месту: '..((C.npc_labels or {})[target.id] or target.id))
+      else notify('Маршрут недоступен: знакомый занят, сменил место или уже есть другой путь') end
+    end,false)
+  end
 end
 if C.daily_contracts then
   key('F1',function()
@@ -308,7 +322,7 @@ local function open_guide()
   local c=clock(); local current=Game.identity()
   if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
   local snap=Game.snapshot(c,C)
-  if C.npc_life and snap and not NPC.fresh(people,snap) then NPC.update(people,snap,Game.nearby_npcs(snap,s.relationships,C)) end
+  if C.npc_life and snap and snap.travel=='foot' and snap.combat==false and snap.asleep==false and not NPC.fresh(people,snap) then NPC.update(people,snap,Game.nearby_npcs(snap,s.relationships,C)) end
   local p,i=Guide.next(s,c,identity,C,guide_index,C.npc_life and NPC.lines(people,snap,C) or nil,Game.wallet(C))
   local result=C.native_guide and Game.show_guide(p.title,p.body) or 'unavailable'
   if result=='busy' then return end
