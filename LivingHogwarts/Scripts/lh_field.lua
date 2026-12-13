@@ -22,15 +22,19 @@ function F.active(state,c)
   local t=state.field_trip
   if t and t.day==c.day and t.status=='active' then return t end
 end
-function F.offer(state,c,s,landmarks,seq)
+function F.offer(state,c,s,landmarks,seq,expedition)
   if not safe_foot(s) then return nil,'Поручение доступно только пешком вне боя' end
   if F.active(state,c) then return nil,'Уже есть активное поручение' end
-  if state.field_daily[c.day] and not state.academy.completed then return nil,'Полевое поручение сегодня уже выполнено' end
+  local chain=expedition==true and not state.academy.completed
+  if chain and (state.field_counts[c.day] or 0)>=3 then return nil,'Три участка сегодняшней экспедиции уже пройдены' end
+  if state.field_daily[c.day] and not state.academy.completed and not chain then return nil,'Полевое поручение сегодня уже выполнено' end
   local map=F.map_id(s.map)
   local best,bestd,bestscore
+  local counts={}
+  for _,l in ipairs(landmarks or {}) do if id(l.id) and l.map==s.map then counts[l.id]=(counts[l.id] or 0)+1 end end
   for _,l in ipairs(landmarks or {}) do
     local d=dist(s.pos,l.pos)
-    if id(l.id) and l.map==s.map and l.available==true and d>=4000 and d<=100000 and not state.field_visits[c.day..':'..map..':'..l.id] then
+    if id(l.id) and counts[l.id]==1 and l.map==s.map and l.available==true and d>=4000 and d<=100000 and not state.field_visits[c.day..':'..map..':'..l.id] then
       local known=state.landmarks[map..':'..l.id]~=nil
       local score=d+(known and 1000000 or 0)
       if not best or score<bestscore or (score==bestscore and l.id<best.id) then best=l; bestd=d; bestscore=score end
@@ -39,7 +43,7 @@ function F.offer(state,c,s,landmarks,seq)
   if not best then return nil,'Нет доступного ориентира поблизости; переместись в другую область' end
   local npc=s.companion and s.companion.id
   if not id(npc) or dist(s.pos,s.companion and s.companion.pos)>700 then npc=nil end
-  return {id='field_offer:'..c.day..':'..seq,kind='field_offer',day=c.day,minute=c.minute,reason=best.id,spell=map,activity=npc and 'companion' or 'solo',npc=npc,amount=math.floor(bestd/100)},nil,best
+  return {id='field_offer:'..c.day..':'..seq,kind=chain and 'field_offer_chain' or 'field_offer',day=c.day,minute=c.minute,reason=best.id,spell=map,activity=npc and 'companion' or 'solo',npc=npc,amount=math.floor(bestd/100)},nil,best
 end
 function F.cancel(t,c,seq)
   if not t or t.day~=c.day or t.status~='active' then return nil end
