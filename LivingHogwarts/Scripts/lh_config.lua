@@ -50,6 +50,7 @@ return {
   experimental_companion_actions=false, -- opt-in native game state changes; separate test save only
   field_trips=true,
   school_expeditions=true, -- up to three distinct live destinations per day; no fast travel credit
+  auto_expedition_legs=true, -- continue after actual arrival; same participants, no automatic waypoint
   experimental_field_navigation=false, -- explicit key only; never replace existing path
   observe_flight=true,
   dual_sense_telemetry=false, -- opt-in local file bridge; no output to controller from Lua
