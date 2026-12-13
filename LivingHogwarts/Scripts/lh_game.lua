@@ -604,7 +604,7 @@ function G.use_food(cfg)
   end)==true
 end
 -- Only a unique player-owned native Lumos tool and its own light component.
-function G.lumos_view(c)
+function G.lumos_view(c,want_light)
   return safe(function()
     local ctl=G.controlled(); if not ctl or ctl.travel~='foot' or not c then return nil end
     local p=ctl.player; local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
@@ -620,6 +620,7 @@ function G.lumos_view(c)
     local st=p:GetCharacterStateInfo(); if not valid(st) then return nil end
     local active=tool:IsLumosActive()
     local v={actor=p:GetFullName(),map=map,tool=tool:GetFullName(),ember=ember:GetFullName(),active=active,clock=c,wall=os.time(),safe=p:InCombatMode()==false and st:IsAsleep()==false and st:IsDueling()==false and valid(ctl.controller) and ctl.controller:IsMoveInputIgnored()==false}
+    if not want_light then return v end
     safe(function()
       local cls=StaticFindObject('/Script/Engine.PointLightComponent'); if not valid(cls) then return end
       local components=ember:GetComponentsByClass(cls); local light,count=nil,0
@@ -633,7 +634,7 @@ function G.lumos_view(c)
 end
 function G.lumos_radius(expected,radius)
   return safe(function()
-    local c=G.clock(); local v=G.lumos_view(c)
+    local c=G.clock(); local v=G.lumos_view(c,true)
     if not v or not expected or v.actor~=expected.actor or v.tool~=expected.tool or v.ember~=expected.ember or v.component~=expected.component or v.map~=expected.map or type(v.radius)~='number' or type(expected.radius)~='number' or math.abs(v.radius-expected.radius)>=0.05 or type(radius)~='number' or radius~=radius or radius<50 or radius>10000 then return nil end
     if radius>v.radius and (v.active~=true or v.safe~=true) then return nil end
     local component
