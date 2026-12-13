@@ -378,14 +378,15 @@ local function tick()
     if C.experimental_meeting_companions and not npc_activities.pending and identity and not suspended and not restart_pending and snap and snap.travel=='foot' and snap.combat==false and snap.asleep==false then
       local rows=NPC.fresh(people,snap) and people.list or {}
       local now=os.time()
-      local req=MeetingCompanion.step(meeting_companion,s,c,companion,rows,C.meeting_companion_npcs,now,C.npc_life)
+      local station_plan=C.experimental_npc_activities and store.path and not store.locked and NPCActivities.holds_meeting(s,c,C.npc_daily_activities,C.npc_activity_students)
+      local req=MeetingCompanion.step(meeting_companion,s,c,companion,rows,C.meeting_companion_npcs,now,C.npc_life and not station_plan)
       if req then
         local context=Game.companion_context(req.action=='join' and req.npc or nil,true,true)
         if context and context.safe==true and context.forced==false and context.disabled==false and (req.action=='leave' or (context.any==false and context.primary==nil and context.target==req.npc and context.unlocked and context.unlocked[req.npc])) then
           local accepted,msg=Companion.request(companion,context,req.npc,now,Game.companion_dispatch)
           MeetingCompanion.result(meeting_companion,req,accepted,now)
           if accepted then notify(msg) end
-        end
+        else MeetingCompanion.defer(meeting_companion,req,now) end
       end
     end
   end)
