@@ -68,6 +68,18 @@ end
 function F.arrival_candidate(t,s,target)
   return t and s and target and target.available==true and target.id==t.target and target.map==s.map and F.map_id(s.map)==t.map and dist(s.pos,target.pos)<=1200
 end
+function F.hint(t,s,target)
+  if not t or not s or not target or target.available~=true or target.id~=t.target or target.map~=s.map or F.map_id(s.map)~=t.map or not pos(s.pos) or not pos(target.pos) then return nil end
+  local dx,dy,dz=target.pos.x-s.pos.x,target.pos.y-s.pos.y,target.pos.z-s.pos.z
+  local direction='ориентир'
+  if finite(s.yaw) and (dx~=0 or dy~=0) then
+    local angle=(math.deg(math.atan(dy,dx))-s.yaw+180)%360-180
+    direction=math.abs(angle)<20 and 'прямо' or angle>0 and ('правее '..math.floor(angle)..'°') or ('левее '..math.floor(-angle)..'°')
+  end
+  local metres=math.floor(dist(s.pos,target.pos)/100)
+  local extra=s.travel=='broom' and (' | высота '..string.format('%+d',math.floor(dz/100))..' м'..(metres<=25 and ' | приземлись рядом' or '')) or ''
+  return 'Экспедиция: '..target.id..' | '..metres..' м, '..direction..extra
+end
 function F.sample(f,t,s,target,live,air)
   if not t or not eligible(s,air,t.activity=='solo') or s.clock.day~=t.day or F.map_id(s.map)~=t.map then F.reset(f); return nil end
   local token=t.day..':'..t.map..':'..t.target..':'..(t.npc or '')..':'..t.started
@@ -81,7 +93,7 @@ function F.sample(f,t,s,target,live,air)
   end
   local dt=s.clock.stamp-p.clock.stamp; local wall=s.wall-p.wall; local step=dist(p.pos,s.pos)
   local transition=p.travel~=s.travel
-  local limit=s.travel=='broom' and math.max(1500,wall*5500) or 2000
+  local limit=transition and 3000 or s.travel=='broom' and math.max(1500,wall*5500) or 2000
   if dt<0 or dt>5 or wall<0 or wall>6 or (wall==0 and step>200) or step>limit or (transition and (air~=true or t.activity~='solo' or step>3000)) or (p.travel=='broom' and s.travel=='broom' and p.flight.actor~=s.flight.actor) then f.metres=0; f.seconds=0; f.arrival=0; return nil end
   -- A verified mount/dismount does not add distance, but a short landing may preserve the trip.
   if transition then f.arrival=0; return nil end

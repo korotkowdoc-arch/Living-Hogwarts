@@ -759,6 +759,7 @@ function G.travel_snapshot(snap)
     local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics')
     local ui=FindFirstOf('UIManager')
     if not valid(gs) or gs:IsGamePaused(p)~=false or not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false then return nil end
+    snap.yaw=p:K2_GetActorRotation().Yaw
     return snap
   end)
 end

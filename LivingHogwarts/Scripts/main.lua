@@ -387,6 +387,10 @@ local function tick()
         local field_snap=snap
         if C.broom_field_trips and snap.travel=='broom' then field_snap=Game.course_snapshot(snap); if field_snap then field_snap.air_safe=true end end
         local e=Field.sample(field,t,field_snap,target,live,C.broom_field_trips)
+        if not e and field_snap and field_snap.travel=='broom' and t.activity=='solo' and (not field_cache.hint_wall or now-field_cache.hint_wall>=10 or now<field_cache.hint_wall) then
+          local hint=Field.hint(t,field_snap,target)
+          if hint then field_cache.hint_wall=now; notify(hint) end
+        end
         if e then
           local completed=commit(e); Field.reset(field)
           if completed and C.school_expeditions and C.auto_expedition_legs and t.chain and (s.field_counts[c.day] or 0)<3 then
@@ -577,7 +581,11 @@ if C.field_trips then
       local snap=Game.snapshot(c,C)
       if C.experimental_field_navigation and snap and snap.travel=='foot' and snap.combat==false and snap.asleep==false and Field.map_id(snap.map)==t.map and Game.field_route(snap.map,t.target) then
         notify('Игровой маршрут к текущему ориентиру установлен')
-      else notify('Активное поручение: '..t.target..' | Ctrl+F3 — отменить') end
+      else
+        local v=snap and Game.travel_snapshot(snap)
+        local hint=v and Field.hint(t,v,Game.landmark(v.map,t.target))
+        notify((hint or 'Активное поручение: '..t.target)..' | Ctrl+F3 — отменить')
+      end
       return
     end
     local snap=Game.snapshot(c,C)
@@ -587,7 +595,9 @@ if C.field_trips then
     if not e then notify(msg); return end
     if commit(e) then
       Field.reset(field); field_cache={map=snap.map,id=target.id,target=target,wall=os.time()}
-      if C.experimental_field_navigation then
+      if snap.travel=='broom' then
+        local hint=Field.hint(s.field_trip,snap,target); if hint then notify(hint) end
+      elseif C.experimental_field_navigation then
         if Game.field_route(snap.map,target.id) then notify('Игровой маршрут к ориентиру установлен') else log('Existing route or unavailable navigation; not overridden') end
       end
     end
@@ -714,6 +724,7 @@ key('F11',function()
   if not loaded then log('Profile refused: '..tostring(err)); return end
   release_mastery()
   if lumos.owned then Lumos.release(lumos,Game.lumos_view(c,true),Game.lumos_radius) end; Lumos.reset(lumos)
+  if lumos.owned then Lumos.release(lumos,Game.lumos_view(c,true),Game.lumos_radius) end; Lumos.reset(lumos); Lumos.reset_mode(lumos)
   store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Travel.reset(journey); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}

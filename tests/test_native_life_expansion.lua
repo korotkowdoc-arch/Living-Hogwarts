@@ -23,6 +23,10 @@ local function v(i,x,mode)
   return {clock={day=100,minute=480+i,stamp=144480+i},wall=1000+i*2,map=map,actor='student',travel=mode,onfoot=mode=='foot',combat=false,asleep=false,air_safe=true,flight={actor='broom',force_landing=false},pos={x=x,y=0,z=0}}
 end
 local f=F.new()
+local h=v(0,0,'broom'); h.yaw=0
+assert(F.hint(t,h,target):find('120 м',1,true))
+assert(F.hint(t,h,target):find('прямо',1,true))
+assert(not F.hint(t,h,{id='other',map=map,available=true,pos=target.pos}))
 for i=0,9 do assert(not F.sample(f,t,v(i,math.min(12000,i*2000),'broom'),target,true,true),'airborne arrival must not complete') end
 assert(not F.sample(f,t,v(10,12000,'foot'),target,true,true))
 local e
