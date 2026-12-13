@@ -1,5 +1,6 @@
 -- Actual population observations, never a synthetic NPC schedule or promise.
 local N={}
+local Routines=require('lh_routines')
 local function id(v) return type(v)=='string' and #v<=75 and v:match('^[%w_:%-%.]+$')~=nil end
 function N.new() return {list={},map=nil,stamp=nil,wall=nil,history={}} end
 local function clear_current(n) n.list={}; n.map=nil; n.stamp=nil; n.wall=nil end
@@ -171,24 +172,32 @@ function N.next_activity(activity)
   for i,v in ipairs(N.activities) do if v==activity then return N.activities[i%#N.activities+1] end end
   return 'any'
 end
-function N.plan(state,c,npc,activity)
+function N.plan(state,c,npc,activity,learn)
   activity=activity or 'any'
   if not N.activity_labels[activity] then return nil end
   if not id(npc) or not state.relationships[npc] then return nil end
-  local start=c.minute+15
+  local learned=learn and Routines.recommend(state,c,npc,activity)
+  local start=learned and learned.start or c.minute+15
   local duration=activity=='outing' and 180 or 60
   if start+duration>=1440 then return nil end
   local key=c.day..':'..npc
   if state.meetings[key] then return nil end
-  return {id='meet_plan:'..key,kind='meet_plan',day=c.day,minute=c.minute,npc=npc,score=start,amount=start+duration,activity=activity}
+  return {id='meet_plan:'..key,kind=learned and 'meet_plan_routine' or 'meet_plan',day=c.day,minute=c.minute,npc=npc,score=start,amount=start+duration,activity=activity,reason=learned and learned.station or nil}
 end
 function N.apply(state,e)
   if not id(e.npc) then return false,'invalid meeting npc' end
   local key=e.day..':'..e.npc
-  if e.kind=='meet_plan' then
+  if e.kind=='meet_plan' or e.kind=='meet_plan_routine' then
     local duration=e.activity=='outing' and 180 or 60
-    if not N.activity_labels[e.activity or 'any'] or not state.relationships[e.npc] or state.meetings[key] or type(e.minute)~='number' or e.score~=e.minute+15 or e.amount~=e.score+duration or e.amount>=1440 then return false,'invalid meeting plan' end
-    state.meetings[key]={npc=e.npc,day=e.day,start=e.score,finish=e.amount,status='planned',activity=e.activity or 'any'}
+    if not N.activity_labels[e.activity or 'any'] or not state.relationships[e.npc] or state.meetings[key] or type(e.minute)~='number' or e.minute~=math.floor(e.minute) or e.minute<0 or e.minute>=1440 then return false,'invalid meeting plan' end
+    local expected=e.minute+15; local learned
+    if e.kind=='meet_plan_routine' then
+      learned=Routines.recommend(state,{day=e.day,minute=e.minute},e.npc,e.activity or 'any')
+      if not learned or learned.station~=e.reason then return false,'missing routine evidence' end
+      expected=learned.start
+    end
+    if e.score~=expected or e.amount~=expected+duration or e.amount>=1440 then return false,'invalid meeting time' end
+    state.meetings[key]={npc=e.npc,day=e.day,start=e.score,finish=e.amount,status='planned',activity=e.activity or 'any',learned=learned and learned.days or nil}
   elseif e.kind=='meet_done' then
     local t=state.meetings[key]
     if not t or t.status~='planned' or type(e.minute)~='number' or e.minute<t.start or e.minute>=1440 or not t.evidence_by_id or not t.evidence_by_id[e.reason] or e.minute<t.evidence_by_id[e.reason].minute then return false,'no matching meeting evidence' end
@@ -232,6 +241,7 @@ function N.meetings(state,c,cfg)
     if t.day==c.day then
       local function tm(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
       local line=((cfg.npc_labels or {})[t.npc] or t.npc)..' '..tm(t.start)..'–'..tm(t.finish)..' · '..N.activity_labels[t.activity or 'any']..' · '..(t.status=='done' and 'состоялась' or c.minute>t.finish and 'время истекло' or 'личный план')
+      if t.learned then line=line..' | по '..t.learned..' дням наблюдений' end
       if t.activity=='outing' then
         local stages=t.stages or {}
         line=line..'\n  Прогулка или путешествие: '..(stages.travel and 'да' or 'нет')..' | Учёба, трапеза или отдых: '..(stages.activity and 'да' or 'нет')
