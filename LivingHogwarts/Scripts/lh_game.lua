@@ -669,6 +669,8 @@ local function repair_job_row(info,c,p)
   local cls=StaticFindObject('/Script/Phoenix.Base_Character')
   if not valid(cls) or info.Actor:IsA(cls) then return nil end
   local a,b=pos(p),pos(info.Actor); v.distance=math.sqrt((a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2)/100
+  local rot=p:K2_GetActorRotation()
+  if type(rot.Yaw)=='number' then v.angle=(math.deg(math.atan(b.y-a.y,b.x-a.x))-rot.Yaw+180)%360-180 end
   local h=0; for i=1,#v.map do h=(h*131+v.map:byte(i))%2147483647 end
   v.map_key='map'..h
   return v
@@ -1273,8 +1275,8 @@ local function activity_prepare(s,e)
   local o,se=activity_student(e.npc,s.map)
   if not valid(o) or not valid(se) or se:IsInPlayerInteraction()~=false or se:IsInTransit()~=false or se:IsWaitingForStation()~=false then return nil end
   if valid(current_station(o)) or valid(current_station(se)) or valid(se:GetActiveStation()) then return nil end
-  local out={}; se:GetMinutesToUpcomingActivity(out,out)
-  if out.ActivityIsValid~=true or type(out.MinutesToUpcomingActivity)~='number' or out.MinutesToUpcomingActivity<60 then return nil end
+  local ok_out,minutes_out={},{}; se:GetMinutesToUpcomingActivity(ok_out,minutes_out)
+  if ok_out.ActivityIsValid~=true or type(minutes_out.MinutesToUpcomingActivity)~='number' or minutes_out.MinutesToUpcomingActivity<60 then return nil end
   local target
   for _,station in ipairs(FindAllOf('Station') or {}) do
     if valid(station) and station:GetFullName()==e.station and station:GetFullName():match(' (%S+)%.PersistentLevel%.')==s.map then
