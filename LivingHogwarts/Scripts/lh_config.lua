@@ -68,6 +68,7 @@ return {
   dual_sense_telemetry=false, -- opt-in local file bridge; no output to controller from Lua
   flight_telemetry_path=nil, -- default %TEMP%/LivingHogwarts.flight.tsv
   observe_bed_sleep=true, -- actual own bed and uninterrupted asleep state, including midnight
+  experimental_sleep_recovery=false, -- once per newly committed bed_sleep in attached profile, up to 10% max health
   experimental_morning_wake=false, -- native exit only for bed interaction owned by this mod
   broom_courses=true, -- F4 on a controlled broom: optional timed route over three real landmarks
   observe_life=true, -- actual companion movement and asleep state, never forces AI or time
