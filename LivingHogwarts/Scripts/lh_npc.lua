@@ -48,6 +48,18 @@ end
 function N.scan_due(n,s)
   return s and type(s.wall)=='number' and (n.map~=s.map or not n.wall or s.wall<n.wall or s.wall-n.wall>=15)
 end
+local function outing_stage(activity)
+  if activity=='walk' or activity=='adventure' then return 'travel' end
+  if activity=='meal' or activity=='study' or activity=='relax' then return 'activity' end
+end
+function N.accepts(t,activity)
+  if not t or t.status~='planned' or t.evidence then return false end
+  if t.activity=='outing' then
+    local stage=outing_stage(activity)
+    return stage~=nil and not ((t.stages or {})[stage])
+  end
+  return t.activity=='any' or t.activity==activity
+end
 local function active(t,c)
   return t.day==c.day and t.status=='planned' and not t.evidence and c.minute>=t.start and c.minute<=t.finish
 end
@@ -57,7 +69,7 @@ function N.station_partner(state,c,kind)
   if not activity then return nil end
   local found
   for _,t in pairs(state.meetings) do
-    if active(t,c) and (t.activity==activity or t.activity=='any') then
+    if active(t,c) and N.accepts(t,activity) then
       if found then return nil end
       found=t.npc
     end
@@ -93,7 +105,8 @@ function N.route_candidate(n,state,s)
   for _,v in pairs(n.list) do
     if eligible(v) and (not best or v.distance<best.distance or (v.distance==best.distance and v.id<best.id)) then best=v end
   end
-  return best,best and nil or 'Доступных знакомых поблизости нет'
+  if best then return best end
+  return nil,'Доступных знакомых поблизости нет'
 end
 function N.history_lines(n,id)
   local rows={}
@@ -139,8 +152,8 @@ function N.lines(n,s,cfg)
   if #lines==0 then lines[1]='Знакомые персонажи поблизости не обнаружены.' end
   return lines
 end
-N.activities={'any','talk','walk','study','meal','relax','adventure'}
-N.activity_labels={any='любое совместное занятие',talk='беседа',walk='прогулка',study='совместная учёба',meal='время за столом',relax='совместный отдых',adventure='путешествие'}
+N.activities={'any','talk','walk','study','meal','relax','adventure','outing'}
+N.activity_labels={any='любое совместное занятие',talk='беседа',walk='прогулка',study='совместная учёба',meal='время за столом',relax='совместный отдых',adventure='путешествие',outing='совместная прогулка и занятие'}
 function N.next_activity(activity)
   for i,v in ipairs(N.activities) do if v==activity then return N.activities[i%#N.activities+1] end end
   return 'any'
@@ -150,20 +163,23 @@ function N.plan(state,c,npc,activity)
   if not N.activity_labels[activity] then return nil end
   if not id(npc) or not state.relationships[npc] then return nil end
   local start=c.minute+15
-  if start+60>=1440 then return nil end
+  local duration=activity=='outing' and 180 or 60
+  if start+duration>=1440 then return nil end
   local key=c.day..':'..npc
   if state.meetings[key] then return nil end
-  return {id='meet_plan:'..key,kind='meet_plan',day=c.day,minute=c.minute,npc=npc,score=start,amount=start+60,activity=activity}
+  return {id='meet_plan:'..key,kind='meet_plan',day=c.day,minute=c.minute,npc=npc,score=start,amount=start+duration,activity=activity}
 end
 function N.apply(state,e)
   if not id(e.npc) then return false,'invalid meeting npc' end
   local key=e.day..':'..e.npc
   if e.kind=='meet_plan' then
-    if not N.activity_labels[e.activity or 'any'] or not state.relationships[e.npc] or state.meetings[key] or type(e.minute)~='number' or e.score~=e.minute+15 or e.amount~=e.score+60 or e.amount>=1440 then return false,'invalid meeting plan' end
+    local duration=e.activity=='outing' and 180 or 60
+    if not N.activity_labels[e.activity or 'any'] or not state.relationships[e.npc] or state.meetings[key] or type(e.minute)~='number' or e.score~=e.minute+15 or e.amount~=e.score+duration or e.amount>=1440 then return false,'invalid meeting plan' end
     state.meetings[key]={npc=e.npc,day=e.day,start=e.score,finish=e.amount,status='planned',activity=e.activity or 'any'}
   elseif e.kind=='meet_done' then
     local t=state.meetings[key]
     if not t or t.status~='planned' or type(e.minute)~='number' or e.minute<t.start or e.minute>=1440 or not t.evidence_by_id or not t.evidence_by_id[e.reason] or e.minute<t.evidence_by_id[e.reason].minute then return false,'no matching meeting evidence' end
+    if t.activity=='outing' and (not t.stages or not t.stages.travel or not t.stages.activity or e.reason~=t.evidence) then return false,'outing requires both stages' end
     t.status='done'
   else return false,'unknown meeting' end
   return true
@@ -173,10 +189,14 @@ function N.track(state,e)
   if not (e.kind=='dialogue' or ((e.kind=='social' or e.kind=='station_meeting') and shared[e.activity]) or (e.kind=='field_done' and e.activity=='companion')) or not id(e.npc) or type(e.minute)~='number' then return end
   local t=state.meetings[e.day..':'..e.npc]
   local activity=e.kind=='dialogue' and 'talk' or e.kind=='field_done' and 'adventure' or e.activity
-  if t and t.status=='planned' and (t.activity=='any' or t.activity==activity) and e.minute>=t.start and e.minute<=t.finish then
+  if N.accepts(t,activity) and e.minute>=t.start and e.minute<=t.finish then
     t.evidence_by_id=t.evidence_by_id or {}
     t.evidence_by_id[e.id]={minute=e.minute,kind=e.kind}
-    t.evidence=e.id
+    if t.activity=='outing' then
+      t.stages=t.stages or {}
+      t.stages[outing_stage(activity)]=e.id
+      if t.stages.travel and t.stages.activity then t.evidence=e.id end
+    else t.evidence=e.id end
   end
 end
 function N.completions(state,c)
@@ -196,7 +216,12 @@ function N.meetings(state,c,cfg)
   for _,t in pairs(state.meetings) do
     if t.day==c.day then
       local function tm(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
-      out[#out+1]=((cfg.npc_labels or {})[t.npc] or t.npc)..' '..tm(t.start)..'–'..tm(t.finish)..' · '..N.activity_labels[t.activity or 'any']..' · '..(t.status=='done' and 'состоялась' or c.minute>t.finish and 'время истекло' or 'личный план')
+      local line=((cfg.npc_labels or {})[t.npc] or t.npc)..' '..tm(t.start)..'–'..tm(t.finish)..' · '..N.activity_labels[t.activity or 'any']..' · '..(t.status=='done' and 'состоялась' or c.minute>t.finish and 'время истекло' or 'личный план')
+      if t.activity=='outing' then
+        local stages=t.stages or {}
+        line=line..'\n  Прогулка или путешествие: '..(stages.travel and 'да' or 'нет')..' | Учёба, трапеза или отдых: '..(stages.activity and 'да' or 'нет')
+      end
+      out[#out+1]=line
     end
   end
   table.sort(out)
