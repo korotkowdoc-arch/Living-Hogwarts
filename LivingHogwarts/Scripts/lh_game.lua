@@ -941,6 +941,26 @@ function G.sleep_view(snap)
     return {actor=snap.actor,map=snap.map,key=sc:GetFullName(),clock=snap.clock,wall=snap.wall,own=true,asleep=true,combat=false}
   end)
 end
+-- One bounded healing request after a newly committed, physically observed
+-- own-bed sleep. Never change max health, remove effects or refill resources.
+function G.sleep_recover(snap)
+  local attempted=false; local before,after,amount
+  local ok=pcall(function()
+    local v=G.sleep_view(snap); local p=G.player()
+    if not v or not valid(p) or p:GetFullName()~=v.actor or p:InCombatMode()~=false then return end
+    local ui=FindFirstOf('UIManager'); local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics'); local st=p:GetCharacterStateInfo()
+    if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or not valid(gs) or gs:IsGamePaused(p)~=false or not valid(st) or st:IsDueling()~=false then return end
+    before=p:GetHealth(); local max=st:GetMaxHealth()
+    if type(before)~='number' or type(max)~='number' or before~=before or max~=max or before<=0 or max<=0 or before>=max or max>10000000 then return end
+    amount=math.min(max-before,max*0.1)
+    if amount<0.01 then return end
+    attempted=true; p:AdjustHealth(amount,true)
+    local current=G.player()
+    if valid(current) and current:GetFullName()==v.actor then after=current:GetHealth() end
+  end)
+  if ok and attempted and type(after)=='number' and after==after and after>before and after-before<=amount+0.01 then return {healed=after-before,attempted=true} end
+  return {attempted=attempted}
+end
 function G.furniture_view()
   return safe(function()
     local ctl=G.controlled()
