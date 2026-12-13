@@ -22,6 +22,7 @@ return {
   observe_world_events=true,
   observe_stations=true, -- actual native station membership, optional compatibility with furniture mods
   experimental_npc_greetings=false, -- F6: native greeting requests, opt-in
+  experimental_meeting_greetings=false, -- automatic native greeting request only for a nearby planned, allowed NPC
   greeting_npcs={}, -- exact lower-case character IDs -> true
   currency=nil, -- verified exact {item=...,holder=...,variation=...}; read-only
   experimental_furniture=false, -- F3, separate test save
