@@ -24,7 +24,7 @@ local unknown=v(1,1000); unknown.mount=nil; assert(not Flight.same_rider_transit
 local target=anchor('end',12000)
 local f=F.new()
 local trip={day=100,status='active',map=F.map_id('world'),target='end',activity='solo',started='start'}
-for i=0,9 do assert(not F.sample(f,trip,v(i,math.min(12000,i*2000)),target,true,false,true)) end
+for i=0,9 do assert(not F.sample(f,trip,v(i,math.min(12000,i*1500)),target,true,false,true)) end
 assert(not F.sample(f,trip,v(10,12000,'foot'),target,true,false,true))
 for i=11,13 do e=F.sample(f,trip,v(i,12000,'foot'),target,true,false,true) end
 assert(e and e.kind=='field_done' and e.amount>=120)

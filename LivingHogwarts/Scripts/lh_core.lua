@@ -220,7 +220,7 @@ function M.apply(s,e)
       local bonus=math.max(0,math.min(1,15-(s.career_daily[day] or 0)))
       add(s.career_daily,day,bonus); add(s.career,'forage',bonus)
     end
-  elseif e.kind=='repair_job' or e.kind=='repair_job_done' or e.kind=='repair_route' or e.kind=='repair_route_done' then
+  elseif e.kind=='repair_job' or e.kind=='repair_job_done' or e.kind=='repair_route' or e.kind=='repair_route_done' or e.kind=='repair_recovered' then
     local ok,err=RepairJobs.apply(s,e); if not ok then return false,err end
   elseif e.kind=='care_job' or e.kind=='care_job_done' then
     local ok,err=CareJobs.apply(s,e); if not ok then return false,err end

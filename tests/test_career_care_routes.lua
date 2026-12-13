@@ -34,4 +34,17 @@ apply(assert(N.plan(st.state,clock(540),'poppy','study',false)))
 apply(assert(N.cancel(st.state,clock(541),'poppy')))
 assert(not N.has_active_meeting(st.state,clock(560)))
 assert(not N.cancel(st.state,clock(542),'poppy'))
-print('PASS: three real restoration jobs, target-specific animal care, LH3 events and meeting cancellation')
+-- If the profile was saved after the real repair but before the receipt, recover
+-- only the exact persisted evidence, even after another ordinary event.
+local c={day=102,minute=480}
+apply(assert(R.choose_next(st.state,c,rows)))
+local ev={id='repair:102:r1',kind='repair',day=102,minute=481,reason='r1',spell='reparo',subject='charms'}
+apply(ev)
+apply({id='other',kind='interaction',day=102,minute=482,npc='sebastian'})
+local recovered=assert(R.recover(st.state,{day=102,minute=483}))
+assert(recovered.kind=='repair_recovered' and recovered.spell==ev.id)
+local forged={}; for k,v in pairs(recovered) do forged[k]=v end; forged.spell='wrong'
+assert(not S.commit(st,forged))
+apply(recovered)
+assert(st.state.wages[recovered.id].amount==25 and not R.recover(st.state,{day=102,minute=484}))
+print('PASS: three real restoration jobs, durable repair recovery, target-specific animal care, LH3 events and meeting cancellation')

@@ -65,7 +65,7 @@ local function evidence(e)
   elseif e.kind=='field_done' then return 'explorer','landmarks',e.spell..':'..e.reason
   elseif e.kind=='flight' then return 'explorer','flight',e.id
   elseif e.kind=='repair' then return 'restoration','repairs',e.reason
-  elseif e.kind=='repair_job_done' or e.kind=='repair_route_done' then return 'restoration','jobs',e.id
+  elseif e.kind=='repair_job_done' or e.kind=='repair_route_done' or e.kind=='repair_recovered' then return 'restoration','jobs',e.id
   elseif e.kind=='care_job_done' then return 'sanctuary','care',e.npc
   elseif e.kind=='beast_care' and e.reason=='harvest' then return 'sanctuary','species',e.spell
   elseif e.kind=='meet_done' then return 'society','meetings',e.npc

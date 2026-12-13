@@ -47,7 +47,7 @@ function C.hint(t,rows)
   end
   if not found or found.species~=t.species or found.sanctuary~=true or type(found.distance)~='number' or found.distance<0 or found.distance>25 then return nil end
   local a=found.angle
-  local side=type(a)=='number' and (math.abs(a)<20 and 'прямо' or a>0 and ('правее '..math.floor(a)..'°') or ('левее '..math.floor(-a)..'°')) or 'ориентир'
+  local side=type(a)=='number' and a==a and math.abs(a)<=180 and (math.abs(a)<20 and 'прямо' or a>0 and ('правее '..math.floor(a)..'°') or ('левее '..math.floor(-a)..'°')) or 'ориентир'
   return 'Существо: '..t.species..' #'..t.npc..' | '..math.floor(found.distance)..' м, '..side
 end
 function C.lines(s,c)

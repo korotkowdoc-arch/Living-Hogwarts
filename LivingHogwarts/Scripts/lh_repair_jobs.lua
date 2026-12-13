@@ -59,10 +59,30 @@ function R.complete(s,e)
 end
 function R.track(s,e)
   s.repair_job_source=e.kind=='repair' and {id=e.id,target=e.reason,day=e.day,minute=e.minute} or nil
+  if e.kind=='repair' then
+    local t=R.current(s,{day=e.day})
+    if t and t.target==e.reason and e.minute>=t.minute then t.proof=s.repair_job_source end
+  end
+end
+function R.recover(s,c)
+  local t=R.current(s,c); local proof=t and t.proof
+  if not proof or proof.day~=c.day or proof.minute>c.minute then return nil end
+  local n=t.ordinal or 1
+  return {id=n==1 and ('repair_job_done:'..c.day) or ('repair_route_done:'..c.day..':'..n),kind='repair_recovered',day=c.day,minute=c.minute,reason=t.target,activity=t.map,spell=proof.id,amount=n}
 end
 function R.apply(s,e)
   if not id(e.reason) or not id(e.activity) or not int(e.minute,0,1439) then return false,'invalid restoration job' end
   local t=s.repair_jobs[e.day]
+  if e.kind=='repair_recovered' then
+    local c=R.current(s,{day=e.day}); local p=c and c.proof
+    local n=c and (c.ordinal or 1)
+    local expected=n==1 and ('repair_job_done:'..e.day) or n and ('repair_route_done:'..e.day..':'..n)
+    if not c or not p or e.amount~=n or e.id~=expected or e.reason~=c.target or e.activity~=c.map or e.spell~=p.id or p.target~=c.target or p.day~=e.day or p.minute<c.minute or p.minute>e.minute then return false,'missing persisted repair proof' end
+    c.status='done'
+    if n>1 then local d=s.repair_routes[e.day]; d.count=d.count+1 end
+    s.career.artificer=(s.career.artificer or 0)+3
+    return true
+  end
   if e.kind=='repair_route' or e.kind=='repair_route_done' then
     local day=s.repair_routes[e.day]
     if not t or t.status~='done' or not int(e.amount,2,3) then return false,'invalid restoration route' end

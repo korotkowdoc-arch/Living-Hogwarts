@@ -322,6 +322,7 @@ local function tick()
     if C.daily_contracts and identity and not suspended then
       for _,e in ipairs(Contracts.completions(s,c)) do commit(e) end
     end
+    if C.repair_jobs and identity and not suspended then local e=RepairJobs.recover(s,c); if e and commit(e) then notify('Подтверждённое восстановление зачтено | заработано 25 монет') end end
     if C.weekly_projects and identity and not suspended then
       for _,e in ipairs(Projects.completions(s,c)) do commit(e) end
     end
@@ -702,6 +703,8 @@ if C.repair_jobs and C.observe_repairs then
   key('F12',function()
     local c=clock(); local current=Game.identity()
     if not c or not current or not identity or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+    local proof=RepairJobs.recover(s,c)
+    if proof and commit(proof) then notify('Подтверждённое восстановление зачтено | заработано 25 монет') end
     local job=RepairJobs.current(s,c)
     local route=s.repair_routes[c.day]
     if not job and route and route.count>=2 then notify('Три поручения по восстановлению сегодня выполнены'); return end

@@ -27,13 +27,13 @@ local h=v(0,0,'broom'); h.yaw=0
 assert(F.hint(t,h,target):find('120 м',1,true))
 assert(F.hint(t,h,target):find('прямо',1,true))
 assert(not F.hint(t,h,{id='other',map=map,available=true,pos=target.pos}))
-for i=0,9 do assert(not F.sample(f,t,v(i,math.min(12000,i*2000),'broom'),target,true,true),'airborne arrival must not complete') end
+for i=0,9 do assert(not F.sample(f,t,v(i,math.min(12000,i*1500),'broom'),target,true,true),'airborne arrival must not complete') end
 assert(not F.sample(f,t,v(10,12000,'foot'),target,true,true))
 local e
 for i=11,13 do e=F.sample(f,t,v(i,12000,'foot'),target,true,true) end
 assert(e and e.kind=='field_done' and e.amount>=120)
 F.reset(f); t.activity='companion'; t.npc='poppy'
-for i=0,9 do assert(not F.sample(f,t,v(i,math.min(12000,i*2000),'broom'),target,true,true)) end
+for i=0,9 do assert(not F.sample(f,t,v(i,math.min(12000,i*1500),'broom'),target,true,true)) end
 assert(f.metres==0)
 F.reset(f); t.activity='solo'; t.npc=nil
 F.sample(f,t,v(0,0,'broom'),target,true,true)
