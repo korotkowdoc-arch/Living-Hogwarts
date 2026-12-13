@@ -9,6 +9,7 @@ local Projects=require('lh_projects')
 local Mastery=require('lh_mastery')
 local Wages=require('lh_wages')
 local Routines=require('lh_routines')
+local Teacher=require('lh_teacher')
 local function clamp(n,a,b) return math.max(a,math.min(b,n)) end
 local function validid(s) return type(s)=='string' and #s<=100 and s:match('^[%w_:%-%.]+$')~=nil end
 local function integer(x) return type(x)=='number' and x==math.floor(x) and math.abs(x)<1000000000 end
@@ -37,7 +38,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3},relax={2,1}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},assignment_advanced={},repairs={},repair_daily={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},dialogue_events={},dialogue_effects={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},field_counts={},field_visits={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},classwork={},class_grades={},projects={},project_completions={},mastery={},wages={},wage_daily={},npc_routines={},routine_daily={},bed_sleeps={},broom_courses={},academy=Terms.new()}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},assignment_advanced={},repairs={},repair_daily={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},dialogue_events={},dialogue_effects={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},field_counts={},field_visits={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},classwork={},class_grades={},projects={},project_completions={},mastery={},wages={},wage_daily={},npc_routines={},routine_daily={},bed_sleeps={},broom_courses={},supervised={},academy=Terms.new()}
 end
 function M.active(c,s)
   if s and s.academy and s.academy.completed then return nil end
@@ -122,6 +123,9 @@ function M.apply(s,e)
     if not subjects[e.subject] or not bounded(e.minute,0,1439) then return false,'invalid classroom subject or time' end
     local lesson=M.active({weekday=(e.day+3)%7,minute=e.minute},s)
     local ok,err=Classwork.apply(s,e,lesson); if not ok then return false,err end
+  elseif e.kind=='supervised' then
+    local lesson=M.active({weekday=(e.day+3)%7,minute=e.minute},s)
+    local ok,err=Teacher.apply(s,e,lesson); if not ok then return false,err end
   elseif e.kind=='explore' then
     if not validid(e.reason) then return false,'invalid location' end
     if s.explored[e.reason] then return false,'already explored' end
@@ -359,6 +363,7 @@ function M.apply(s,e)
   NPC.track(s,e)
   Contracts.track(s,e)
   Classwork.track(s,e)
+  Teacher.track(s,e)
   Projects.track(s,e)
   Mastery.track(s,e)
   Wages.track(s,e)
