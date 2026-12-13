@@ -124,7 +124,9 @@ local function commit(e)
   elseif e.kind=='home_wait' then notify('Ожидание до утра завершено')
   elseif e.kind=='world_seen' then log('Witnessed native event completion: '..e.reason)
   elseif e.kind=='meet_plan' then notify('Личный план встречи: '..e.npc..' | '..NPC.activity_labels[e.activity or 'any']..' | дневник Ctrl+F4')
-  elseif e.kind=='meet_done' then notify('Встреча состоялась: '..e.npc)
+  elseif e.kind=='meet_done' then
+    local meeting=s.meetings[e.day..':'..e.npc]
+    notify((meeting and meeting.activity=='outing' and 'Совместная прогулка и занятие завершены: ' or 'Встреча состоялась: ')..e.npc)
   elseif e.kind=='astronomy' then notify('Созвездие изучено: '..e.reason..' | +2 балла')
   elseif e.kind=='field_offer' then notify('Полевое поручение: '..e.reason..' | '..e.amount..' м'..(e.npc and ' | '..e.npc or ''))
   elseif e.kind=='field_cancel' then notify('Полевое поручение отменено')
@@ -134,6 +136,12 @@ local function commit(e)
   elseif e.kind=='meal_observed' then log('Completed player food animation: '..e.activity)
   elseif e.kind=='social' and e.activity=='study' then notify('Практика в компании: '..e.npc..' | доверие +2 (Living Hogwarts)')
   elseif e.kind=='social' and e.activity=='walk' then notify('Совместная прогулка: '..e.npc..' | доверие +2 (Living Hogwarts)') end
+  -- Report verified outing progress only after its journal event commits.
+  local meeting=e.npc and s.meetings[e.day..':'..e.npc]
+  if meeting and meeting.activity=='outing' and meeting.status=='planned' and meeting.stages and not meeting.evidence then
+    if meeting.stages.travel==e.id then notify('Совместная встреча: прогулка зачтена, осталось совместное занятие')
+    elseif meeting.stages.activity==e.id then notify('Совместная встреча: занятие зачтено, осталась прогулка или путешествие') end
+  end
   return true
 end
 local errors=0
