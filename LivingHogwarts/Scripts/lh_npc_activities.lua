@@ -12,12 +12,18 @@ end
 local function entry(e)
   return type(e)=='table' and id(e.id) and id(e.npc) and kinds[e.activity] and type(e.station)=='string' and #e.station<=512 and int(e.start,0,1439) and int(e.finish,e.start+10,1439) and int(e.action,1,1000) and int(e.connection,0,30) and int(e.duration,10,30) and int(e.speed,0,300) and (e.player_station==nil or type(e.player_station)=='string')
 end
+function A.due(a,v)
+  return safe(v) and not a.pending and (not a.wall or v.wall>=a.wall and v.wall-a.wall>=15)
+end
 function A.select(a,s,v,entries,allow)
   if not safe(v) or a.pending then return nil end
   local c=v.clock
   if a.day~=c.day then a.day=c.day; a.attempted={}; a.deferred={} end
   if a.wall and (v.wall<a.wall or v.wall-a.wall<15) then return nil end
   a.wall=v.wall
+  local total=0
+  for k in pairs(s.npc_tasks or {}) do if k:match('^'..c.day..':') then total=total+1 end end
+  if total>=4 then return nil end
   local active
   for _,t in pairs(s.meetings or {}) do
     if t.day==c.day and t.status=='planned' and not t.evidence and c.minute>=t.start and c.minute<=t.finish then
@@ -29,7 +35,7 @@ function A.select(a,s,v,entries,allow)
     if entry(e) and allow and allow[e.npc]==true and c.minute>=e.start and c.minute<e.finish-5 and not a.attempted[e.id] and (not a.deferred[e.id] or v.wall>=a.deferred[e.id]) and not (s.npc_tasks or {})[c.day..':'..e.npc] then
       local meet=e.player_station~=nil
       local suitable=not active and not meet or active and meet and active.npc==e.npc and (active.activity==e.activity or active.activity=='any' or active.activity=='outing' and not (active.stages or {}).activity) and v.station and v.station.key==e.player_station and v.station.kind==kinds[e.activity]
-      if suitable and (not chosen or e.id<chosen.id) then chosen=e end
+      if suitable and (not chosen or (chosen.auto==true and e.auto~=true) or ((chosen.auto==true)==(e.auto==true) and e.id<chosen.id)) then chosen=e end
     end
   end
   return chosen
@@ -43,7 +49,8 @@ function A.apply(s,e)
   if not id(e.npc) or not id(e.reason) or not kinds[e.activity] or not int(e.minute,0,1439) then return false,'invalid npc task' end
   local k=e.day..':'..e.npc
   if e.kind=='npc_task' then
-    if e.id~='npc_task:'..k or s.npc_tasks[k] then return false,'npc task already attempted' end
+    local total=0; for id in pairs(s.npc_tasks) do if id:match('^'..e.day..':') then total=total+1 end end
+    if e.id~='npc_task:'..k or s.npc_tasks[k] or total>=4 then return false,'npc task already attempted or daily cap' end
     s.npc_tasks[k]={id=e.reason,activity=e.activity,minute=e.minute,status='requested'}
   elseif e.kind=='npc_task_seen' then
     local t=s.npc_tasks[k]
