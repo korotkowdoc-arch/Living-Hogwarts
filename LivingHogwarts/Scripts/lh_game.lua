@@ -152,6 +152,31 @@ function G.is_player_id(value)
   local id=G.player_id()
   return id~=nil and id==G.item_id(value)
 end
+-- Native cooldown rate; use only the controlled player, exact identity and a
+-- compare-before-write guard. Never set spell definitions or other pawns.
+function G.cooldown_view()
+  return safe(function()
+    local ctl=G.controlled(); if not ctl then return nil end
+    local p=ctl.player; local identity=G.identity()
+    if not valid(p) or not identity then return nil end
+    local rate=p:GetCooldownRateScale()
+    if type(rate)~='number' or rate~=rate or rate<0 or rate>100 then return nil end
+    local combat=p:InCombatMode()
+    local ui=FindFirstOf('UIManager'); local st=p:GetCharacterStateInfo()
+    local safe_state=ctl.travel=='foot' and p:IsDead()==false and valid(st) and st:IsAsleep()==false and st:IsDueling()==false and valid(ui) and ui:IsAsyncScreenLoadInProgress()==false
+    return {actor=p:GetFullName(),profile=identity.house..':'..identity.name,rate=rate,combat=combat,safe=safe_state}
+  end)
+end
+function G.cooldown_write(expected,value)
+  return safe(function()
+    if type(value)~='number' or value<1 or value>1.1501 or not expected then return nil end
+    local v=G.cooldown_view(); local p=G.player()
+    if not v or not valid(p) or p:GetFullName()~=v.actor or v.actor~=expected.actor or v.profile~=expected.profile or math.abs(v.rate-expected.rate)>0.0001 then return nil end
+    if value>1 and (v.safe~=true or v.combat~=true or math.abs(v.rate-1)>0.0001) then return nil end
+    p:SetCooldownRateScale(value)
+    return p:GetCooldownRateScale()
+  end)
+end
 function G.npc_id(obj)
   return safe(function()
     if not valid(obj) or G.same_player(obj) or not obj:IsA(StaticFindObject('/Script/Phoenix.Biped_Character')) then return nil end
