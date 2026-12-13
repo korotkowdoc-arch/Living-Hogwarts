@@ -207,6 +207,11 @@ function N.plan(state,c,npc,activity,learn)
   end
   return {id='meet_plan:'..key,kind=learned and 'meet_plan_routine' or 'meet_plan',day=c.day,minute=c.minute,npc=npc,score=start,amount=start+duration,activity=activity,reason=learned and learned.station or nil}
 end
+function N.cancel(state,c,npc)
+  local t=id(npc) and state.meetings[c.day..':'..npc]
+  if not t or t.status~='planned' or t.evidence or c.minute>t.finish then return nil end
+  return {id='meet_cancel:'..c.day..':'..npc,kind='meet_cancel',day=c.day,minute=c.minute,npc=npc}
+end
 function N.apply(state,e)
   if not id(e.npc) then return false,'invalid meeting npc' end
   local key=e.day..':'..e.npc
@@ -226,6 +231,10 @@ function N.apply(state,e)
     end
     if e.score~=expected or e.amount~=expected+duration or e.amount>=1440 then return false,'invalid meeting time' end
     state.meetings[key]={npc=e.npc,day=e.day,start=e.score,finish=e.amount,status='planned',activity=e.activity or 'any',learned=learned and learned.days or nil,shifted=e.kind=='meet_plan_window' or nil}
+  elseif e.kind=='meet_cancel' then
+    local t=state.meetings[key]
+    if not t or t.status~='planned' or t.evidence or e.id~='meet_cancel:'..key or type(e.minute)~='number' or e.minute~=math.floor(e.minute) or e.minute<0 or e.minute>t.finish then return false,'meeting cannot be cancelled' end
+    t.status='cancelled'
   elseif e.kind=='meet_done' then
     local t=state.meetings[key]
     if not t or t.status~='planned' or type(e.minute)~='number' or e.minute<t.start or e.minute>=1440 or not t.evidence_by_id or not t.evidence_by_id[e.reason] or e.minute<t.evidence_by_id[e.reason].minute then return false,'no matching meeting evidence' end
@@ -268,7 +277,7 @@ function N.meetings(state,c,cfg)
   for _,t in pairs(state.meetings) do
     if t.day==c.day then
       local function tm(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
-      local line=((cfg.npc_labels or {})[t.npc] or t.npc)..' '..tm(t.start)..'–'..tm(t.finish)..' · '..N.activity_labels[t.activity or 'any']..' · '..(t.status=='done' and 'состоялась' or c.minute>t.finish and 'время истекло' or 'личный план')
+      local line=((cfg.npc_labels or {})[t.npc] or t.npc)..' '..tm(t.start)..'–'..tm(t.finish)..' · '..N.activity_labels[t.activity or 'any']..' · '..(t.status=='done' and 'состоялась' or t.status=='cancelled' and 'отменена' or c.minute>t.finish and 'время истекло' or 'личный план')
       if t.shifted then line=line..' | свободное окно календаря' elseif t.learned then line=line..' | по '..t.learned..' дням наблюдений' end
       if t.activity=='outing' then
         local stages=t.stages or {}

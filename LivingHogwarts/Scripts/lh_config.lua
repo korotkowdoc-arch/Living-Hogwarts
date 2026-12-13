@@ -12,7 +12,8 @@ return {
   observe_lumos=true, -- actual player-owned active Lumos, no hit needed
   experimental_lumos_radius=false, -- local radius +10/20/30% by utility mastery, separate test save
   lumos_manual_mode=false, -- optional Ctrl+L toggles existing mastered light radius
-  repair_jobs=true, -- F12: inspect nearby actual repairable objects, one daily job
+  repair_jobs=true, -- F12: inspect nearby actual repairable objects, up to three daily jobs
+  care_jobs=true, -- Ctrl+F1 in sanctuary: targeted feeding and brushing job
   experimental_repair_job_navigation=false, -- optional native waypoint, never replace current route
   observe_repairs=true, -- read-only real object state transitions
   observe_interactions=true,

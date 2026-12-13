@@ -3,6 +3,8 @@ local Core=require('lh_core')
 local School=require('lh_school')
 local Life=require('lh_life')
 local Field=require('lh_field')
+local RepairJobs=require('lh_repair_jobs')
+local CareJobs=require('lh_care_jobs')
 local G={}
 local Contracts=require('lh_contracts')
 local NPC=require('lh_npc')
@@ -103,9 +105,11 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   work[#work+1]='Полёты: '..s.flight.metres..' м'
   work[#work+1]='Разных восстановленных объектов: '..count(s.repairs)
   if cfg.repair_jobs then
-    local job=s.repair_jobs[c.day]
-    work[#work+1]=job and ('Восстановление: '..(job.status=='done' and 'выполнено' or 'ожидается обычное Репаро на выбранном предмете')) or 'F12 — найти повреждённый предмет для поручения по восстановлению.'
+    local job=RepairJobs.current(s,c); local first=s.repair_jobs[c.day]; local route=s.repair_routes[c.day]
+    local done=(first and first.status=='done' and 1 or 0)+(route and route.count or 0)
+    work[#work+1]='Восстановление: '..done..'/3 | '..(job and 'ожидается обычное Репаро на выбранном предмете' or 'F12 — найти следующий повреждённый предмет.')
   end
+  if cfg.care_jobs then work[#work+1]=CareJobs.lines(s,c) end
   work[#work+1]='События мира, отмеченные рядом: '..count(s.world_events)
   if cfg.experimental_world_event_routes then work[#work+1]='F9 — путь к ближайшему недавно загруженному событию, если маршрут свободен.' end
   if cfg.broom_courses then
@@ -166,7 +170,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   if npc_lines then
     if cfg.experimental_npc_navigation then npc_lines[#npc_lines+1]='F8 — путь к текущему месту участника встречи или ближайшего свободного знакомого.' end
     pages[#pages+1]=page('Знакомые поблизости',npc_lines)
-    local plans=NPC.meetings(s,c,cfg); plans[#plans+1]='F5 — выбрать занятие; Ctrl+F10 после взаимодействия — личный план встречи (не обещание NPC).'
+    local plans=NPC.meetings(s,c,cfg); plans[#plans+1]='F5 — выбрать занятие; Ctrl+F10 после взаимодействия — личный план встречи (не обещание NPC). Shift+F10 — отменить незавершённый план.'
     if cfg.experimental_meeting_companions then plans[#plans+1]='Сопровождение: для разрешённых знакомых при личном плане прогулки, учёбы или путешествия. Ctrl+F8 — ручное управление.' end
     pages[#pages+1]=page('Встречи',plans)
   end

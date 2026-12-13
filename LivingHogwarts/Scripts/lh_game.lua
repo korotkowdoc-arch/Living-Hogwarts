@@ -414,6 +414,29 @@ local function free_player(stationary)
   end
   return p
 end
+-- Explicit sanctuary work request. Never spawn, summon or change animal state.
+function G.care_job_targets()
+  return safe(function()
+    local p=free_player(false)
+    local ui=FindFirstOf('UIManager'); local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics')
+    if not valid(p) or not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or not valid(gs) or gs:IsGamePaused(p)~=false then return {} end
+    local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
+    if not map then return {} end
+    local rows={}; local a=pos(p)
+    local actors=FindAllOf('Creature_Character') or {}
+    if #actors>2048 then return rows end
+    for _,o in ipairs(actors) do
+      safe(function()
+        if not valid(o) or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return end
+        local b=pos(o); local d=math.sqrt((a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2)/100
+        if d>25 then return end
+        local v=G.creature_from_actor(o)
+        if v and v.sanctuary==true then rows[#rows+1]={uid=tostring(v.uid),species=v.type,sanctuary=true,distance=d} end
+      end)
+    end
+    return rows
+  end) or {}
+end
 -- Explicitly requested route: do not replace a tracked mission or player's own waypoint.
 function G.field_route(map,id)
   return safe(function()

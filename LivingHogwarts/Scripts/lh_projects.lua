@@ -1,12 +1,14 @@
 -- Rolling seven-day projects joining independent verified gameplay outcomes.
 -- Rewards remain in Living Hogwarts, never credited to the vanilla wallet.
 local P={}
-P.order={'scholar','apothecary','explorer','society'}
+P.order={'scholar','apothecary','explorer','society','restoration','sanctuary'}
 P.specs={
   scholar={name='Учебный проект',days=2,points=5,goals={{id='grades',label='Зачёты по разным предметам',need=2},{id='practicals',label='Практикумы разных дисциплин',need=2}}},
   apothecary={name='Заказ аптекаря',days=2,career='potions',goals={{id='ingredients',label='Разные собранные ингредиенты',need=3},{id='potions',label='Разные полученные зелья',need=2},{id='sales',label='Разные проданные товары',need=2}}},
   explorer={name='Исследовательская экспедиция',days=2,career='explorer',goals={{id='landmarks',label='Разные достигнутые ориентиры',need=3},{id='flight',label='Подтверждённые отрезки полёта',need=2}}},
-  society={name='Школьные связи',days=2,goals={{id='meetings',label='Состоявшиеся встречи с разными знакомыми',need=2},{id='shared',label='Разные совместные занятия',need=2}}}
+  society={name='Школьные связи',days=2,goals={{id='meetings',label='Состоявшиеся встречи с разными знакомыми',need=2},{id='shared',label='Разные совместные занятия',need=2}}},
+  restoration={name='Восстановление окрестностей',days=3,career='artificer',goals={{id='repairs',label='Разные восстановленные предметы',need=5},{id='jobs',label='Поручения мастера',need=3}}},
+  sanctuary={name='Забота о виварии',days=3,career='beasts',goals={{id='care',label='Завершённый уход за разными существами',need=3},{id='species',label='Разные виды с собранными материалами',need=2}}}
 }
 local function count(t) local n=0 for _ in pairs(t or {}) do n=n+1 end return n end
 local function int(n,a,b) return type(n)=='number' and n==math.floor(n) and n>=a and n<=b end
@@ -16,6 +18,8 @@ local function eligible(s,cfg,job)
   if job=='apothecary' then return cfg.observe_inventory and cfg.observe_crafting and cfg.observe_trade end
   if job=='explorer' then return cfg.field_trips and cfg.observe_flight end
   if job=='society' then return cfg.npc_life and (cfg.observe_life or cfg.observe_stations or cfg.shared_practice or cfg.field_trips) end
+  if job=='restoration' then return cfg.repair_jobs and cfg.observe_repairs end
+  if job=='sanctuary' then return cfg.care_jobs and cfg.observe_beasts end
 end
 function P.offers(s,c,cfg)
   local out={}
@@ -60,6 +64,10 @@ local function evidence(e)
   elseif e.kind=='trade' and e.npc then return 'apothecary','sales',e.npc
   elseif e.kind=='field_done' then return 'explorer','landmarks',e.spell..':'..e.reason
   elseif e.kind=='flight' then return 'explorer','flight',e.id
+  elseif e.kind=='repair' then return 'restoration','repairs',e.reason
+  elseif e.kind=='repair_job_done' or e.kind=='repair_route_done' then return 'restoration','jobs',e.id
+  elseif e.kind=='care_job_done' then return 'sanctuary','care',e.npc
+  elseif e.kind=='beast_care' and e.reason=='harvest' then return 'sanctuary','species',e.spell
   elseif e.kind=='meet_done' then return 'society','meetings',e.npc
   elseif (e.kind=='social' or e.kind=='station_meeting') and ({study=true,meal=true,walk=true,relax=true,adventure=true})[e.activity] then return 'society','shared',e.activity
   end

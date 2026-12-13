@@ -49,6 +49,7 @@ local dialogue=Dialogue.new()
 local Bonds=require('lh_bonds')
 local Repair=require('lh_repair')
 local RepairJobs=require('lh_repair_jobs')
+local CareJobs=require('lh_care_jobs')
 local Lumos=require('lh_lumos')
 local lumos=Lumos.new()
 local repair=Repair.new()
@@ -165,6 +166,7 @@ local function commit(e)
   elseif e.kind=='home_wait' then notify('Ожидание до утра завершено')
   elseif e.kind=='world_seen' then log('Witnessed native event completion: '..e.reason)
   elseif e.kind=='meet_plan' or e.kind=='meet_plan_routine' or e.kind=='meet_plan_window' then notify('Личный план встречи: '..e.npc..' | '..NPC.activity_labels[e.activity or 'any']..(e.kind=='meet_plan_routine' and ' | время по наблюдениям' or e.kind=='meet_plan_window' and ' | свободное окно календаря' or '')..' | дневник Ctrl+F4')
+  elseif e.kind=='meet_cancel' then notify('Личный план отменён: '..e.npc)
   elseif e.kind=='meet_done' then
     local meeting=s.meetings[e.day..':'..e.npc]
     notify((meeting and meeting.activity=='outing' and 'Совместная прогулка и занятие завершены: ' or 'Встреча состоялась: ')..e.npc)
@@ -187,7 +189,11 @@ local function commit(e)
   end
   if C.repair_jobs and e.kind=='repair' then
     local result=RepairJobs.complete(s,e)
-    if result and commit(result) then notify('Поручение по восстановлению выполнено | опыт мастера +3 | заработано 25 монет') end
+    if result and commit(result) then notify('Поручение по восстановлению выполнено | опыт мастера +3 | заработано 25 монет. F12 — следующий предмет') end
+  end
+  if C.care_jobs and e.kind=='beast_care' then
+    local done=CareJobs.done(s,{day=e.day,minute=e.minute})
+    if done and commit(done) then notify('Уход за существом завершён | опыт смотрителя +3 | заработано 30 монет') end
   end
   -- Classroom evidence is sampled synchronously after a verified source event.
   -- No cached position or source from another character is accepted.
@@ -319,6 +325,7 @@ local function tick()
     if C.weekly_projects and identity and not suspended then
       for _,e in ipairs(Projects.completions(s,c)) do commit(e) end
     end
+    if C.care_jobs and identity and not suspended then local e=CareJobs.done(s,c); if e and commit(e) then notify('Уход за существом завершён | заработано 30 монет') end end
     if C.practical_assignments and identity then
       local e=Magic.assignment(c,Core.active(c,s)); if e and not s.seen[e.id] then commit(e) end
     end
@@ -502,6 +509,22 @@ if C.npc_life then
     if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house or not r or c.stamp-r.stamp<0 or c.stamp-r.stamp>5 then return end
     local e=NPC.plan(s,c,r.npc,meeting_activity,C.persistent_npc_routines); if e then commit(e) else notify('Нет доступного личного плана встречи на сегодня') end
   end,true)
+  if Key and Key.F10 and ModifierKey and ModifierKey.SHIFT then safe('meeting cancel key',function()
+    RegisterKeyBind(Key.F10,{ModifierKey.SHIFT},function() in_thread(function()
+      local c=clock(); local current=Game.identity()
+      if not c or not current or not identity or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+      local r=life.recent; local npc=r and c.stamp>=r.stamp and c.stamp-r.stamp<=5 and r.npc or nil
+      if not npc then
+        for _,t in pairs(s.meetings) do
+          if t.day==c.day and t.status=='planned' and not t.evidence and c.minute<=t.finish then
+            if npc then notify('Несколько планов: сначала поговори с нужным знакомым'); return end; npc=t.npc
+          end
+        end
+      end
+      local e=npc and NPC.cancel(s,c,npc)
+      if e then commit(e) else notify('Нет подходящей незавершённой встречи') end
+    end) end)
+  end) end
   if C.experimental_npc_navigation then
     key('F8',function()
       local c=clock(); local current=Game.identity()
@@ -517,11 +540,15 @@ if C.npc_life then
     end,false)
   end
 end
-if C.daily_contracts or C.weekly_projects then
+if C.daily_contracts or C.weekly_projects or C.care_jobs then
   key('F1',function()
     local c=clock(); local current=Game.identity()
     if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
     local n,p=0,0
+    if C.care_jobs and C.observe_beasts and not s.care_jobs[c.day] then
+      local e,target=CareJobs.choose(s,c,Game.care_job_targets())
+      if e and commit(e) then notify('Поручение смотрителя: покорми и вычеши '..target.species..' #'..target.uid) end
+    end
     if C.daily_contracts then for _,e in ipairs(Contracts.offers(s,c,C)) do if commit(e) then n=n+1 end end end
     if C.weekly_projects then for _,e in ipairs(Projects.offers(s,c,C)) do if commit(e) then p=p+1 end end end
     if n+p>0 then notify('Новые задания: '..n..' | Проекты на неделю: '..p..' | Дневник Ctrl+F4')
@@ -665,14 +692,15 @@ if C.repair_jobs and C.observe_repairs then
   key('F12',function()
     local c=clock(); local current=Game.identity()
     if not c or not current or not identity or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
-    local job=s.repair_jobs[c.day]
-    if job and job.status=='done' then notify('Поручение по восстановлению сегодня уже выполнено'); return end
+    local job=RepairJobs.current(s,c)
+    local route=s.repair_routes[c.day]
+    if not job and route and route.count>=2 then notify('Три поручения по восстановлению сегодня выполнены'); return end
     local rows=Game.repair_job_targets(c)
     if not job then
-      local e,target=RepairJobs.choose(s,c,rows)
+      local e,target=RepairJobs.choose_next(s,c,rows)
       if not e then notify('Нет подтверждённых повреждённых предметов поблизости'); return end
       if not commit(e) then return end
-      job=s.repair_jobs[c.day]
+      job=RepairJobs.current(s,c)
       notify('Поручение: восстановить обнаруженный предмет в '..math.floor(target.distance)..' м обычным Репаро')
     end
     local hint=RepairJobs.hint(job,rows)

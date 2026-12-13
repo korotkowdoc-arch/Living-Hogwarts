@@ -15,6 +15,27 @@ function R.choose(s,c,rows)
   if not best then return nil end
   return {id='repair_job:'..c.day,kind='repair_job',day=c.day,minute=c.minute,reason=best.key,activity=best.map_key},best
 end
+function R.current(s,c)
+  local initial=s.repair_jobs[c.day]
+  if initial and initial.status=='open' then return initial end
+  local day=(s.repair_routes or {})[c.day]
+  if day and day.current and day.current.status=='open' then return day.current end
+end
+function R.choose_next(s,c,rows)
+  local initial=s.repair_jobs[c.day]
+  if not initial then return R.choose(s,c,rows) end
+  local day=(s.repair_routes or {})[c.day]
+  if initial.status~='done' or R.current(s,c) or (day and day.count>=2) then return nil end
+  local counts={}
+  for _,v in ipairs(rows or {}) do if id(v.key) then counts[v.key]=(counts[v.key] or 0)+1 end end
+  local best
+  for _,v in ipairs(rows or {}) do
+    if id(v.key) and counts[v.key]==1 and id(v.map_key) and v.broken==true and v.repairable==true and v.repairing==false and type(v.distance)=='number' and v.distance>=3 and v.distance<=30 and not s.repair_daily[c.day..':'..v.key] and (not best or v.distance<best.distance or v.distance==best.distance and v.key<best.key) then best=v end
+  end
+  if not best then return nil end
+  local n=(day and day.count or 0)+2
+  return {id='repair_route:'..c.day..':'..n,kind='repair_route',day=c.day,minute=c.minute,reason=best.key,activity=best.map_key,amount=n},best
+end
 function R.hint(job,rows)
   local found
   for _,v in ipairs(rows or {}) do
@@ -28,8 +49,12 @@ function R.hint(job,rows)
   end
 end
 function R.complete(s,e)
-  local t=s.repair_jobs[e.day]
-  if e.kind~='repair' or not t or t.status~='open' or t.target~=e.reason or e.minute<t.minute then return nil end
+  if e.kind~='repair' then return nil end
+  local t=R.current(s,{day=e.day})
+  if not t or t.target~=e.reason or e.minute<t.minute then return nil end
+  if t.ordinal then
+    return {id='repair_route_done:'..e.day..':'..t.ordinal,kind='repair_route_done',day=e.day,minute=e.minute,reason=t.target,activity=t.map,spell=e.id,amount=t.ordinal}
+  end
   return {id='repair_job_done:'..e.day,kind='repair_job_done',day=e.day,minute=e.minute,reason=t.target,activity=t.map,spell=e.id}
 end
 function R.track(s,e)
@@ -38,6 +63,22 @@ end
 function R.apply(s,e)
   if not id(e.reason) or not id(e.activity) or not int(e.minute,0,1439) then return false,'invalid restoration job' end
   local t=s.repair_jobs[e.day]
+  if e.kind=='repair_route' or e.kind=='repair_route_done' then
+    local day=s.repair_routes[e.day]
+    if not t or t.status~='done' or not int(e.amount,2,3) then return false,'invalid restoration route' end
+    if e.kind=='repair_route' then
+      if e.id~='repair_route:'..e.day..':'..e.amount or e.amount~=(day and day.count or 0)+2 or (day and day.current and day.current.status=='open') or s.repair_daily[e.day..':'..e.reason] then return false,'invalid additional restoration job' end
+      if not day then day={count=0}; s.repair_routes[e.day]=day end
+      day.current={ordinal=e.amount,target=e.reason,map=e.activity,minute=e.minute,status='open'}
+    else
+      local current=day and day.current
+      local source=s.repair_job_source
+      if not current or current.status~='open' or current.ordinal~=e.amount or current.target~=e.reason or current.map~=e.activity or e.id~='repair_route_done:'..e.day..':'..e.amount or not source or source.id~=e.spell or source.target~=e.reason or source.day~=e.day or source.minute~=e.minute or e.minute<current.minute then return false,'missing restoration evidence' end
+      current.status='done'; day.count=day.count+1
+      s.career.artificer=(s.career.artificer or 0)+3
+    end
+    return true
+  end
   if e.kind=='repair_job' then
     if e.id~='repair_job:'..e.day or t or s.repair_daily[e.day..':'..e.reason] then return false,'restoration job already offered or repaired' end
     s.repair_jobs[e.day]={target=e.reason,map=e.activity,minute=e.minute,status='open'}
