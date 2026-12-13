@@ -243,6 +243,7 @@ local function tick()
         notify(Furniture.press(furniture,Game.furniture_view(),nil,os.time(),function() return false end,Game.furniture_leave))
       end
     else Sleep.reset(sleep) end
+    if C.experimental_world_event_routes then EventRoutes.prune(event_routes,c,snap) end
     if C.broom_courses and course.run then
       local v=identity and not suspended and not restart_pending and Game.course_snapshot(snap) or nil
       local target=BroomCourse.current(course)
@@ -720,7 +721,7 @@ local function probes()
       end)
     end)
     hook('/Script/Phoenix.WorldEventLocationActor:OnEventNaturalEnd',function(ctx)
-      safe('world event ended',function() EventRoutes.ended(event_routes,Game.event_location(ctx:get())) end)
+      safe('world event ended',function() EventRoutes.ended(event_routes,Game.event_end_identity(ctx:get())) end)
     end)
   end
   if C.observe_world_events or C.experimental_world_event_routes then
@@ -728,7 +729,7 @@ local function probes()
       safe('world event pre',function() if C.observe_world_events and identity and not suspended and not restart_pending then World.before(world,Game.world_event_context(ctx:get()),clock()) end end)
     end,function(ctx)
       safe('world event post',function()
-        if C.experimental_world_event_routes then EventRoutes.ended(event_routes,Game.event_location(ctx:get())) end
+        if C.experimental_world_event_routes then EventRoutes.ended(event_routes,Game.event_end_identity(ctx:get())) end
         if C.observe_world_events and identity and not suspended and not restart_pending then local e=World.after(world,Game.world_event_context(ctx:get()),clock()); if e then commit(e) end end
       end)
     end)
