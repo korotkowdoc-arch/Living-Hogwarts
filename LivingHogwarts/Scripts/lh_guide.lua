@@ -31,6 +31,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   today[#today+1]='Завершённые анимации еды: '..meal
   today[#today+1]='Подтверждённый расход еды сегодня: '..(s.food_daily[c.day] or 0)..' ед.'
   today[#today+1]='Отдых: '..(s.routine[c.day..':rest'] and 'зафиксирован' or 'не зафиксирован')
+  if s.bed_sleeps[c.day] then today[#today+1]='Сон в своей кровати: не менее 60 непрерывно наблюдавшихся игровых минут' end
   if s.home_waits[c.day] then today[#today+1]='Ожидание до утра: '..s.home_waits[c.day]..' мин (не сон)' end
   for _,kind in ipairs({{'library','Время у учебной станции'},{'dining','Время у обеденной станции'},{'lounge','Отдых на мебели'}}) do
     if s.station_days[c.day..':'..kind[1]] then today[#today+1]=kind[2]..': отмечено' end
@@ -90,6 +91,10 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   work[#work+1]='Полёты: '..s.flight.metres..' м'
   work[#work+1]='Разных восстановленных объектов: '..count(s.repairs)
   work[#work+1]='События мира, отмеченные рядом: '..count(s.world_events)
+  if cfg.broom_courses then
+    local r=s.broom_courses[c.day]
+    work[#work+1]=r and ('Учебные полёты: '..r.count..'/3, лучшее время '..r.best..' сек.') or 'Учебные полёты: F4 на метле — маршрут из трёх реальных ориентиров; повторное F4 отменяет.'
+  end
   pages[#pages+1]=page('Профессии и исследования',work)
   local ledger={'Подтверждённые продажи сегодня: '..(s.trade_daily_count[c.day] or 0),'Выручка сегодня: '..(s.trade_daily[c.day] or 0)}
   local total=0; local vendors={}
