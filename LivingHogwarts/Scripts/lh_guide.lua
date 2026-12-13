@@ -102,11 +102,13 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
     field[#field+1]='Начальная дистанция: '..t.distance..' м'
     field[#field+1]=t.npc and ('Спутник: '..label(cfg,t.npc)) or 'Самостоятельное поручение'
     field[#field+1]='Доберись пешком и побудь у ориентира.'
-  elseif s.field_daily[c.day] and not s.academy.completed then field[#field+1]='Сегодняшнее поручение выполнено.'
+  elseif s.field_daily[c.day] and not s.academy.completed and (not cfg.school_expeditions or (s.field_counts[c.day] or 0)>=3) then field[#field+1]='Сегодняшнее поручение выполнено.'
   else field[#field+1]='Нет активного поручения. Ctrl+F5 — взять.' end
-  field[#field+1]='Посещено целей сегодня: '..(s.field_counts[c.day] or 0)
+  field[#field+1]='Посещено целей сегодня: '..(s.field_counts[c.day] or 0)..(cfg.school_expeditions and not s.academy.completed and '/3' or '')
+  if cfg.school_expeditions and not s.academy.completed then field[#field+1]='Учебная экспедиция: Ctrl+F5 — следующий доступный участок, каждый раз новый ориентир.' end
   if s.academy.completed then field[#field+1]='Свободные экспедиции: новая цель после каждой завершённой, без повторного зачёта того же места за день.' end
   field[#field+1]='Ctrl+F3 — отменить активное поручение.'
+  if cfg.experimental_field_navigation then field[#field+1]='Ctrl+F5 при активном поручении — запросить путь, если другой маршрут не задан.' end
   field[#field+1]='Все данные дневника относятся к Living Hogwarts.'
   pages[#pages+1]=page('Полевые поручения',field)
   pages[#pages+1]=page('Рабочие задания дня',Contracts.status(s,c))
