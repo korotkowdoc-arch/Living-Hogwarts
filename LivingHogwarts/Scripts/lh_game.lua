@@ -620,12 +620,14 @@ function G.lumos_view(c)
     local st=p:GetCharacterStateInfo(); if not valid(st) then return nil end
     local active=tool:IsLumosActive()
     local v={actor=p:GetFullName(),map=map,tool=tool:GetFullName(),ember=ember:GetFullName(),active=active,clock=c,wall=os.time(),safe=p:InCombatMode()==false and st:IsAsleep()==false and st:IsDueling()==false}
-    local cls=StaticFindObject('/Script/Engine.PointLightComponent'); if not valid(cls) then return v end
-    local components=ember:GetComponentsByClass(cls); local light,count=nil,0
-    components:ForEach(function(_,entry) local comp=entry:get(); if valid(comp) then light=comp; count=count+1 end end)
-    if count==1 and valid(light:GetOwner()) and light:GetOwner():GetFullName()==v.ember then
-      v.component=light:GetFullName(); v.radius=light.AttenuationRadius
-    end
+    safe(function()
+      local cls=StaticFindObject('/Script/Engine.PointLightComponent'); if not valid(cls) then return end
+      local components=ember:GetComponentsByClass(cls); local light,count=nil,0
+      components:ForEach(function(_,entry) local comp=entry:get(); if valid(comp) then light=comp; count=count+1 end end)
+      if count==1 and valid(light:GetOwner()) and light:GetOwner():GetFullName()==v.ember then
+        v.component=light:GetFullName(); v.radius=light.AttenuationRadius
+      end
+    end)
     return v
   end)
 end
@@ -634,8 +636,13 @@ function G.lumos_radius(expected,radius)
     local c=G.clock(); local v=G.lumos_view(c)
     if not v or not expected or v.actor~=expected.actor or v.tool~=expected.tool or v.ember~=expected.ember or v.component~=expected.component or v.map~=expected.map or type(v.radius)~='number' or type(expected.radius)~='number' or math.abs(v.radius-expected.radius)>=0.05 or type(radius)~='number' or radius~=radius or radius<50 or radius>10000 then return nil end
     if radius>v.radius and (v.active~=true or v.safe~=true) then return nil end
-    local component=StaticFindObject(v.component)
-    if not valid(component) or not valid(component:GetOwner()) or component:GetOwner():GetFullName()~=v.ember then return nil end
+    local component
+    for _,light in ipairs(FindAllOf('PointLightComponent') or {}) do
+      if valid(light) and light:GetFullName()==v.component and valid(light:GetOwner()) and light:GetOwner():GetFullName()==v.ember then
+        if component then return nil end; component=light
+      end
+    end
+    if not valid(component) or math.abs(component.AttenuationRadius-v.radius)>=0.05 then return nil end
     component:SetAttenuationRadius(radius)
     return component.AttenuationRadius
   end)
@@ -655,6 +662,46 @@ function G.repair_view(info,c)
     for i=1,#name do h1=(h1*131+name:byte(i))%2147483647; h2=(h2*257+name:byte(i))%2147483629 end
     return {key=h1..':'..h2,actor=name,map=map,player=player:GetFullName(),day=c.day,stamp=c.stamp,wall=os.time(),broken=info:IsInNeedOfRepair(),repairable=info:IsRepairable(),repairing=info:IsRepairing()}
   end)
+end
+local function repair_job_row(info,c,p)
+  local v=G.repair_view(info,c)
+  if not v or v.broken~=true or v.repairable~=true or v.repairing~=false or not valid(info.Actor) or info:CanBeRepaired()~=true then return nil end
+  local cls=StaticFindObject('/Script/Phoenix.Base_Character')
+  if not valid(cls) or info.Actor:IsA(cls) then return nil end
+  local a,b=pos(p),pos(info.Actor); v.distance=math.sqrt((a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2)/100
+  local h=0; for i=1,#v.map do h=(h*131+v.map:byte(i))%2147483647 end
+  v.map_key='map'..h
+  return v
+end
+function G.repair_job_targets(c)
+  return safe(function()
+    local p=free_player(false); local ui=FindFirstOf('UIManager')
+    if not p or not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false then return {} end
+    local rows={}; local list=FindAllOf('ObjectStateInfo') or {}
+    -- Explicit scan only. If world enumeration is too large, refuse rather than guess.
+    if #list>12000 then return rows end
+    for _,info in ipairs(list) do
+      local row=safe(function() return repair_job_row(info,c,p) end)
+      if row then rows[#rows+1]=row end
+    end
+    return rows
+  end) or {}
+end
+function G.repair_job_route(c,job)
+  return safe(function()
+    local p=free_player(false); local ui=FindFirstOf('UIManager'); local managers=FindAllOf('PathNavigationManager') or {}
+    if not p or not job or not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or #managers~=1 or not valid(managers[1]) or managers[1].PathTargetType~=0 then return false end
+    local target; local list=FindAllOf('ObjectStateInfo') or {}; if #list>12000 then return false end
+    for _,info in ipairs(list) do
+      local row=safe(function() return repair_job_row(info,c,p) end)
+      if row and row.key==job.target and row.map_key==job.map and row.distance>=3 and row.distance<=30 then
+        if target then return false end; target=info.Actor
+      end
+    end
+    if not valid(target) or managers[1].PathTargetType~=0 then return false end
+    managers[1]:SetStaticPathTarget(target:K2_GetActorLocation())
+    return managers[1].PathTargetType==1
+  end)==true
 end
 function G.repair_component_view(comp,c)
   return safe(function()
