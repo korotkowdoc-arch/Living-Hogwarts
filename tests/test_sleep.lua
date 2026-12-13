@@ -10,7 +10,13 @@ local result
 for i=1,30 do local e=S.sample(s,view(i)); if e then result=e end end
 assert(result and result.day==101 and result.amount==60)
 assert(not S.sample(s,view(31)))
-local morning=view(31); morning.clock.minute=420
+S.reset(s)
+local function morning_view(i)
+  local v=view(i); local stamp=101*1440+360+i*2
+  v.clock={stamp=stamp,day=101,minute=stamp%1440}; return v
+end
+for i=0,30 do S.sample(s,morning_view(i)) end
+local morning=morning_view(30)
 local owned={actor='player',map='castle',key='bed',kind='bed'}
 assert(not S.wake(s,morning,owned,false))
 assert(not S.wake(s,morning,{actor='other',map='castle',key='bed',kind='bed'},true))
