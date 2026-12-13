@@ -17,13 +17,13 @@ function R.before(r,v,player)
   end
   r.stack[#r.stack+1]=frame
 end
-local function event(v,c)
-  return {id='repair:'..c.day..':'..v.key,kind='repair',day=c.day,minute=c.minute,reason=v.key,spell='reparo',subject='charms'}
+local function event(v,c,source)
+  return {id='repair:'..c.day..':'..v.key,kind='repair',day=c.day,minute=c.minute,reason=v.key,spell='reparo',subject='charms',activity=source and source.job_map}
 end
 function R.after(r,v,c)
   local f=table.remove(r.stack)
   if not f or f.invalid or not same(f.view,v) or not c or c.day~=v.day then return nil end
-  if v.broken==false and v.repairing==false then return event(v,c) end
+  if v.broken==false and v.repairing==false then return event(v,c,f.view) end
   if v.repairing==true then
     local n=0 for _ in pairs(r.pending) do n=n+1 end
     if n<32 then r.pending[v.key]=f.view end
@@ -32,7 +32,7 @@ end
 function R.complete(r,v,c)
   if not valid(v) then return nil end
   local p=r.pending[v.key]; r.pending[v.key]=nil
-  if same(p,v) and c and c.day==v.day and v.broken==false and v.repairing==false then return event(v,c) end
+  if same(p,v) and c and c.day==v.day and v.broken==false and v.repairing==false then return event(v,c,p) end
 end
 function R.expire(r,c,wall)
   for key,v in pairs(r.pending) do if not c or c.day~=v.day or c.stamp<v.stamp or c.stamp-v.stamp>30 or wall<v.wall or wall-v.wall>60 then r.pending[key]=nil end end

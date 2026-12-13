@@ -36,6 +36,14 @@ function R.choose_next(s,c,rows)
   local n=(day and day.count or 0)+2
   return {id='repair_route:'..c.day..':'..n,kind='repair_route',day=c.day,minute=c.minute,reason=best.key,activity=best.map_key,amount=n},best
 end
+function R.from_effect(s,e)
+  if e.kind~='repair' or not id(e.reason) or type(e.activity)~='string' or not e.activity:match('^map%d+$') or s.repair_daily[e.day..':'..e.reason] or R.current(s,{day=e.day}) then return nil end
+  local first=s.repair_jobs[e.day]; local route=s.repair_routes[e.day]
+  if not first then return {id='repair_job:'..e.day,kind='repair_job',day=e.day,minute=e.minute,reason=e.reason,activity=e.activity} end
+  if first.status~='done' or (route and route.count>=2) then return nil end
+  local n=(route and route.count or 0)+2
+  return {id='repair_route:'..e.day..':'..n,kind='repair_route',day=e.day,minute=e.minute,reason=e.reason,activity=e.activity,amount=n}
+end
 function R.hint(job,rows)
   local found
   for _,v in ipairs(rows or {}) do

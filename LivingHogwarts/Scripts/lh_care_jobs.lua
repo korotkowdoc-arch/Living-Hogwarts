@@ -13,6 +13,10 @@ function C.choose(s,c,rows)
   if not best then return nil end
   return {id='care_job:'..c.day,kind='care_job',day=c.day,minute=c.minute,npc=best.uid,spell=best.species},best
 end
+function C.from_effect(s,e)
+  if e.kind~='beast_care' or (e.reason~='feed' and e.reason~='brush') or not id(e.npc) or not id(e.spell) or s.care_jobs[e.day] or s.beast_care[e.day..':'..e.npc..':feed'] or s.beast_care[e.day..':'..e.npc..':brush'] then return nil end
+  return {id='care_job:'..e.day,kind='care_job',day=e.day,minute=e.minute,npc=e.npc,spell=e.spell}
+end
 function C.track(s,e)
   local t=s.care_jobs[e.day]
   if not t or t.status~='open' or e.kind~='beast_care' or e.npc~=t.npc or e.spell~=t.species or e.minute<t.minute then return end

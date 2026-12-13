@@ -2,6 +2,9 @@ return {
   house='gryffindor', -- only used for domain model; does not change the in-game house
   notifications=true,
   diagnostics=true,
+  developer_shortcuts=false, -- all F-key/gamepad chord tools are development-only
+  natural_progress=true, -- ordinary confirmed gameplay starts matching career work
+  native_dialogue_actions={}, -- exact NPC -> conversation ID -> {asset=full loaded asset name,action=exact native analytics action,total=N,choices={[index]={kind='meeting_plan',activity='study'}}}; authored content only
   interval_ms=2000,
   -- Passive observers do not modify native game state. Active experiments require explicit opt-in.
   observe_spell_start=true,
@@ -11,9 +14,9 @@ return {
   individual_cooldowns={}, -- spell ID -> {raw=exact SpellType, cooldown_name=verified FName, seconds_per_rank=signed adjustment, improvement='increase'|'decrease'}
   observe_lumos=true, -- actual player-owned active Lumos, no hit needed
   experimental_lumos_radius=false, -- local radius +10/20/30% by utility mastery, separate test save
-  lumos_manual_mode=false, -- optional Ctrl+L toggles existing mastered light radius
-  repair_jobs=true, -- F12: inspect nearby actual repairable objects, up to three daily jobs
-  care_jobs=true, -- Ctrl+F1 in sanctuary: targeted feeding and brushing job
+  lumos_manual_mode=false, -- developer-only manual comparison; normal gameplay uses ordinary Lumos
+  repair_jobs=true, -- ordinary confirmed Reparo, up to three daily jobs
+  care_jobs=true, -- normal feeding/brush starts target-specific sanctuary care
   experimental_repair_job_navigation=false, -- optional native waypoint, never replace current route
   observe_repairs=true, -- read-only real object state transitions
   observe_interactions=true,

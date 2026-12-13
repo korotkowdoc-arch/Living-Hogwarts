@@ -171,7 +171,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   if npc_lines then
     if cfg.experimental_npc_navigation then npc_lines[#npc_lines+1]='F8 — путь к текущему месту участника встречи или ближайшего свободного знакомого.' end
     pages[#pages+1]=page('Знакомые поблизости',npc_lines)
-    local plans=NPC.meetings(s,c,cfg); plans[#plans+1]='F5 — выбрать занятие; Ctrl+F10 после взаимодействия — личный план встречи (не обещание NPC). Shift+F10 — отменить незавершённый план.'
+    local plans=NPC.meetings(s,c,cfg); plans[#plans+1]=cfg.developer_shortcuts and 'Отладка: F5 — тип, Ctrl+F10 — план, Shift+F10 — отмена.' or 'Приглашения и отмена — через подтверждённые варианты штатного диалога.'
     if cfg.experimental_meeting_companions then plans[#plans+1]='Сопровождение: для разрешённых знакомых при личном плане прогулки, учёбы или путешествия. Ctrl+F8 — ручное управление.' end
     pages[#pages+1]=page('Встречи',plans)
   end
@@ -181,7 +181,7 @@ function G.next(s,c,identity,cfg,index,npc_lines,wallet)
   local pages=G.pages(s,c,identity,cfg,npc_lines,wallet)
   local i=(index or 0)%#pages+1
   local p=pages[i]
-  local hint='Закрой окно; Ctrl+F4 — следующая страница.'
+  local hint=cfg.developer_shortcuts and 'Закрой окно; Ctrl+F4 — следующая страница.' or ''
   if cfg.gamepad_guide and cfg.gamepad_guide.enabled then hint=hint..' Или удерживай настроенную комбинацию геймпада.' end
   return {title=p.title..'  '..i..'/'..#pages,body=p.body..'\n\n'..hint},i
 end

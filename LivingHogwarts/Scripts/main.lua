@@ -43,9 +43,11 @@ local World=require('lh_world')
 local EventRoutes=require('lh_event_routes')
 local event_routes=EventRoutes.new()
 local Dialogue=require('lh_dialogue')
+local NativeFlow=require('lh_native_flow')
 local home=Home.new()
 local world=World.new()
 local dialogue=Dialogue.new()
+local native_flow=NativeFlow.new()
 local Bonds=require('lh_bonds')
 local Repair=require('lh_repair')
 local RepairJobs=require('lh_repair_jobs')
@@ -121,12 +123,32 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
+  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); NativeFlow.reset(native_flow); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
   Observe.reset(observer); Flight.reset(flight); Travel.reset(journey); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
-  log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
+  log('Session reset: '..reason..(suspended and '; profile detached; safe reattachment required' or ''))
 end
 local function commit(e)
   if suspended or not identity or restart_pending then return false end
+  if C.natural_progress and e and not s.seen[e.id] then
+    local c={day=e.day,minute=e.minute}
+    local job=Contracts.source(e)
+    if C.daily_contracts and job then
+      for _,offer in ipairs(Contracts.offers(s,c,C)) do if offer.subject==job then commit(offer); break end end
+    end
+    local project=Projects.source(e)
+    if C.weekly_projects and project then
+      for _,offer in ipairs(Projects.offers(s,c,C)) do if offer.subject==project then commit(offer); break end end
+    end
+    if C.care_jobs and e.kind=='beast_care' and (e.reason=='feed' or e.reason=='brush') and not s.care_jobs[e.day] then
+      local offer=CareJobs.from_effect(s,e)
+      if offer then commit(offer) end
+    end
+    if C.repair_jobs and e.kind=='repair' and type(e.activity)=='string' and e.activity:match('^map%d+$') and not RepairJobs.current(s,c) then
+      local offer=RepairJobs.from_effect(s,e)
+      if offer then commit(offer) end
+    end
+    if suspended then return false end
+  end
   local ok,err=Store.commit(store,e); s=store.state
   if not ok then
     if store.locked then suspended=true; log('Progress suspended: '..tostring(err)) end
@@ -165,7 +187,7 @@ local function commit(e)
     notify('Полёт завершён: '..e.score..' сек. | '..e.amount..' м'..(record and (' | рекорд маршрута '..record.best..' сек.') or '')..' | опыт лётчика +3')
   elseif e.kind=='home_wait' then notify('Ожидание до утра завершено')
   elseif e.kind=='world_seen' then log('Witnessed native event completion: '..e.reason)
-  elseif e.kind=='meet_plan' or e.kind=='meet_plan_routine' or e.kind=='meet_plan_window' then notify('Личный план встречи: '..e.npc..' | '..NPC.activity_labels[e.activity or 'any']..(e.kind=='meet_plan_routine' and ' | время по наблюдениям' or e.kind=='meet_plan_window' and ' | свободное окно календаря' or '')..' | дневник Ctrl+F4')
+  elseif e.kind=='meet_plan' or e.kind=='meet_plan_routine' or e.kind=='meet_plan_window' then notify('Личный план встречи: '..e.npc..' | '..NPC.activity_labels[e.activity or 'any']..(e.kind=='meet_plan_routine' and ' | время по наблюдениям' or e.kind=='meet_plan_window' and ' | свободное окно календаря' or '')..(C.developer_shortcuts and ' | дневник Ctrl+F4' or ''))
   elseif e.kind=='meet_cancel' then notify('Личный план отменён: '..e.npc)
   elseif e.kind=='meet_done' then
     local meeting=s.meetings[e.day..':'..e.npc]
@@ -189,7 +211,7 @@ local function commit(e)
   end
   if C.repair_jobs and e.kind=='repair' then
     local result=RepairJobs.complete(s,e)
-    if result and commit(result) then notify('Поручение по восстановлению выполнено | опыт мастера +3 | заработано 25 монет. F12 — следующий предмет') end
+    if result and commit(result) then notify('Поручение по восстановлению выполнено | опыт мастера +3 | заработано 25 монет'..(C.developer_shortcuts and '. F12 — следующий предмет' or '')) end
   end
   if C.care_jobs and e.kind=='beast_care' then
     local done=CareJobs.done(s,{day=e.day,minute=e.minute})
@@ -268,6 +290,16 @@ local function tick()
     if identity and not suspended then
       if home.pending then local e=Home.poll(home,c,snap,os.time()); if e then commit(e) end end
       if dialogue.pending then local result=Dialogue.poll(dialogue,c,Game.current_dialogue(),os.time()); if result then log('Native dialogue asset: '..result) end end
+      if native_flow.pending then
+        local req=NativeFlow.poll(native_flow,c,Game.current_dialogue(),current,os.time())
+        if req then
+          if req.kind=='meeting_plan' and C.npc_life then local e=NPC.plan(s,c,req.npc,req.activity,C.persistent_npc_routines); if e then commit(e) else notify('Сегодня нет свободного времени для встречи') end
+          elseif req.kind=='meeting_cancel' and C.npc_life then local e=NPC.cancel(s,c,req.npc); if e then commit(e) end
+          elseif req.kind=='field_offer' and C.field_trips then local e=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,C.school_expeditions,C.broom_field_trips,C.mount_field_trips); if e then commit(e); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0} end
+          elseif req.kind=='field_cancel' and C.field_trips then local e=Field.cancel(Field.active(s,c),c,store.count+1); if e then commit(e); Field.reset(field) end
+          elseif req.kind=='wage_claim' and C.experimental_native_wages and store.path and not store.locked then local _,msg=Wages.claim(s,c,Game.wage_view(C),commit,function(view,amount) return Game.wage_credit(C,view,amount) end,clock,function(view,amount) return Game.wage_preflight(C,view,amount) end); notify(msg) end
+        end
+      end
     end
     if C.experimental_furniture and identity and not suspended and (furniture.request or furniture.owned) then
       local msg=Furniture.poll(furniture,Game.furniture_view(),os.time()); if msg then notify(msg) end
@@ -455,6 +487,7 @@ local function status()
   notify(text..(identity and (' | Баллы: '..s.points[s.house]..' | Участки: '..explored) or ' | Профиль персонажа не определён'))
 end
 local function key(k,fn,modified)
+  if not C.developer_shortcuts then return end
   if Key and Key[k] then safe('key '..k,function()
     if modified then
       if ModifierKey and ModifierKey.CONTROL then RegisterKeyBind(Key[k],{ModifierKey.CONTROL},function() in_thread(fn) end) end
@@ -512,7 +545,7 @@ if C.npc_life then
     if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house or not r or c.stamp-r.stamp<0 or c.stamp-r.stamp>5 then return end
     local e=NPC.plan(s,c,r.npc,meeting_activity,C.persistent_npc_routines); if e then commit(e) else notify('Нет доступного личного плана встречи на сегодня') end
   end,true)
-  if Key and Key.F10 and ModifierKey and ModifierKey.SHIFT then safe('meeting cancel key',function()
+  if C.developer_shortcuts and Key and Key.F10 and ModifierKey and ModifierKey.SHIFT then safe('meeting cancel key',function()
     RegisterKeyBind(Key.F10,{ModifierKey.SHIFT},function() in_thread(function()
       local c=clock(); local current=Game.identity()
       if not c or not current or not identity or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
@@ -590,7 +623,7 @@ if C.broom_courses then
     notify(BroomCourse.hint(course,v) or 'Учебный полёт начат')
   end,false)
 end
-if C.gamepad_guide and C.gamepad_guide.enabled then
+if C.developer_shortcuts and C.gamepad_guide and C.gamepad_guide.enabled then
   if not Input.validate(C.gamepad_guide) then log('Invalid gamepad journal chord; disabled')
   else
     local guide_pending=false
@@ -765,7 +798,7 @@ key('F11',function()
   if not loaded then log('Profile refused: '..tostring(err)); return end
   release_mastery()
   if lumos.owned then Lumos.release(lumos,Game.lumos_view(c,true),Game.lumos_radius) end; Lumos.reset(lumos); Lumos.reset_mode(lumos)
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); NativeFlow.reset(native_flow); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Travel.reset(journey); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
@@ -1015,12 +1048,16 @@ local function probes()
       end)
     end)
   end
-  if C.observe_dialogue_choices then
+  if C.observe_dialogue_choices or next(C.native_dialogue_actions or {}) then
     hook('/Script/Phoenix.AnalyticsManager:HandleNPCAction',function(ctx,npc,action,detail,conversation,dialogue,choice,total)
       safe('npc dialogue choice',function()
-        if not identity or suspended then return end
-        local c=clock()
-        local e=Life.choice(life,c,Game.item_id(npc:get()),Game.item_id(conversation:get()),choice:get(),total:get())
+        if not identity or suspended or restart_pending then return end
+        local c=clock(); local current=Game.identity()
+        if not c or not current or current.name~=identity.name or current.house~=identity.house then return end
+        local raw={npc=Game.item_id(npc:get()),conversation=Game.item_id(conversation:get()),action=Game.text(action:get()),choice=choice:get(),total=total:get()}
+        if next(C.native_dialogue_actions or {}) and NativeFlow.capture(native_flow,c,Game.current_dialogue(),identity,raw,C,os.time()) then return end
+        if not C.observe_dialogue_choices then return end
+        local e=Life.choice(life,c,raw.npc,raw.conversation,raw.choice,raw.total)
         if e and commit(e) then
           local consequence=Bonds.event(C,s,e); if consequence then commit(consequence) end
           if C.npc_life then for _,m in ipairs(NPC.completions(s,c)) do commit(m) end end
@@ -1100,4 +1137,4 @@ LoopAsync(math.max(1000,C.interval_ms),function()
   end)
   return false
 end)
-log('0.3.0 loaded; Ctrl+F4 journal, Ctrl+F9 diagnostics, Ctrl+F11 explicit profile. Native mutations opt-in.')
+log('0.3.0 loaded; natural gameplay enabled, developer shortcuts '..(C.developer_shortcuts and 'enabled' or 'disabled')..'. Native mutations opt-in.')

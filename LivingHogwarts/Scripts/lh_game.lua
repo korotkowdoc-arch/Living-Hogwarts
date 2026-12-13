@@ -724,7 +724,14 @@ function G.repair_view(info,c)
     if (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2>3000^2 then return nil end
     local h1,h2=0,0
     for i=1,#name do h1=(h1*131+name:byte(i))%2147483647; h2=(h2*257+name:byte(i))%2147483629 end
-    return {key=h1..':'..h2,actor=name,map=map,player=player:GetFullName(),day=c.day,stamp=c.stamp,wall=os.time(),broken=info:IsInNeedOfRepair(),repairable=info:IsRepairable(),repairing=info:IsRepairing()}
+    local result={key=h1..':'..h2,actor=name,map=map,player=player:GetFullName(),day=c.day,stamp=c.stamp,wall=os.time(),broken=info:IsInNeedOfRepair(),repairable=info:IsRepairable(),repairing=info:IsRepairing()}
+    safe(function()
+      local cls=StaticFindObject('/Script/Phoenix.Base_Character')
+      if not valid(cls) or actor:IsA(cls) or result.broken~=true or result.repairable~=true or result.repairing~=false or info:CanBeRepaired()~=true then return end
+      local h=0; for i=1,#map do h=(h*131+map:byte(i))%2147483647 end
+      result.job_map='map'..h
+    end)
+    return result
   end)
 end
 local function repair_job_row(info,c,p)
@@ -1087,8 +1094,13 @@ function G.current_dialogue()
     local p=G.player()
     if not valid(p) or not valid(p.ConversationComponent) then return nil end
     local state=p.ConversationComponent:GetCurrentConversation()
-    if not valid(state) or not valid(state.CurrentConversation) then return {active=false} end
-    return {active=true,asset=state.CurrentConversation:GetFullName()}
+    local actor=p:GetFullName(); local map=actor:match(' (%S+)%.PersistentLevel%.')
+    if not map then return nil end
+    if not valid(state) or not valid(state.CurrentConversation) then
+      local ui=FindFirstOf('UIManager'); local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics')
+      return {active=false,actor=actor,map=map,ready=valid(ui) and ui:IsAsyncScreenLoadInProgress()==false and valid(gs) and gs:IsGamePaused(p)==false and free_player(false)~=nil}
+    end
+    return {active=true,asset=state.CurrentConversation:GetFullName(),actor=actor,map=map}
   end)
 end
 -- Read native station membership; works only when the actual actor exposes this API.

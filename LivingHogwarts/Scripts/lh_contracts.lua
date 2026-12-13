@@ -42,7 +42,7 @@ function C.apply(s,e)
   end
   return false,'unknown commission'
 end
-function C.track(s,e)
+function C.source(e)
   local job,token
   if e.kind=='craft' then job=e.subject; token=e.reason
   elseif e.kind=='beast_care' then job='beasts'; token=e.npc
@@ -51,6 +51,10 @@ function C.track(s,e)
   elseif e.kind=='field_done' then job='explorer'; token=e.id
   elseif e.kind=='flight' then job='flight'; token=e.id
   elseif e.kind=='repair' then job='artificer'; token=e.reason end
+  return job,token
+end
+function C.track(s,e)
+  local job,token=C.source(e)
   if not job or not token then return end
   local t=s.contracts[key(e.day,job)]
   if t and t.status=='active' and count(t.progress)<t.need then t.progress[token]=true end

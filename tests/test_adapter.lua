@@ -11,6 +11,7 @@ function StaticFindObject(path) return obj{} end
 local restart
 function RegisterHook(path,fn) if path=='/Script/Engine.PlayerController:ClientRestart' then restart=fn end end
 local oldprint=print; print=function(s) logs[#logs+1]=s end
+package.preload.lh_user_config=function() return {developer_shortcuts=true} end
 dofile('LivingHogwarts/Scripts/main.lua')
 assert(task and keys[121]); assert(task()==false); assert(#notes==1); task(); assert(#notes==1)
 minute=665; task(); assert(#notes==2); keys[121](); assert(#notes==3)
