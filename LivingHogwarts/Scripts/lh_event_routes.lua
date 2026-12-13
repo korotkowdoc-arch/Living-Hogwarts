@@ -9,12 +9,13 @@ function E.loaded(s,v,c)
   if not good(v) or not c or type(c.stamp)~='number' then return end
   -- One live actor per location; ambiguity removes the offer.
   local old=s.active[v.id]
+  if not old then local count=0; for _ in pairs(s.active) do count=count+1 end; if count>=64 then return end end
   if old and old.actor~=v.actor then s.active[v.id]={ambiguous=true,stamp=c.stamp}; return end
   if old and old.ambiguous then return end
   s.active[v.id]={actor=v.actor,map=v.map,player=v.player,id=v.id,stamp=c.stamp}
 end
 function E.ended(s,v)
-  if good(v) then
+  if v and type(v.id)=='string' and type(v.actor)=='string' then
     local old=s.active[v.id]
     if old and old.actor==v.actor then s.active[v.id]=nil end
   end
