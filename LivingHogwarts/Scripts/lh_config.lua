@@ -6,6 +6,7 @@ return {
   -- Passive observers do not modify native game state. Active experiments require explicit opt-in.
   observe_spell_start=true,
   observe_spell_effect=true,
+  experimental_magic_mastery=false, -- native combat-only cooldown coefficient, max +15%; separate test save
   observe_repairs=true, -- read-only real object state transitions
   observe_interactions=true,
   practical_assignments=true,
