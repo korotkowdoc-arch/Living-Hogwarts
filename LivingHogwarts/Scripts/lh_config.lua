@@ -15,6 +15,8 @@ return {
   daily_contracts=true,
   academic_programme=true,
   npc_life=true,
+  observe_npc_routines=true, -- nearby known NPC station history, read-only, session-only
+  experimental_npc_navigation=false, -- F8: explicit waypoint to actual available NPC; never override active route
   observe_world_events=true,
   observe_stations=true, -- actual native station membership, optional compatibility with furniture mods
   experimental_npc_greetings=false, -- F6: native greeting requests, opt-in
