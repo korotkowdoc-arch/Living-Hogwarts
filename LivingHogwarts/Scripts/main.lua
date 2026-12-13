@@ -250,7 +250,12 @@ local function tick()
     end
     if C.observe_bed_sleep and identity and not suspended and not restart_pending then
       local v=Game.sleep_view(snap)
-      local e=Sleep.sample(sleep,v); if e then commit(e) end
+      local e=Sleep.sample(sleep,v)
+      if e and commit(e) and C.experimental_sleep_recovery and store.path and not store.locked then
+        local result=Game.sleep_recover(snap)
+        if result.healed then notify('Сон восстановил здоровье: +'..string.format('%.1f',result.healed))
+        elseif result.attempted then log('Native sleep healing requested; unexpected readback, no retry') end
+      end
       if C.experimental_furniture and not furniture.request and Sleep.wake(sleep,v,furniture.owned,C.experimental_morning_wake) then
         notify(Furniture.press(furniture,Game.furniture_view(),nil,os.time(),function() return false end,Game.furniture_leave))
       end
