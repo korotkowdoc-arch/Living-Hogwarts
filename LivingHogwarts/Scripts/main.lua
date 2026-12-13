@@ -52,6 +52,8 @@ local Input=require('lh_input')
 local Zones=require('lh_zones')
 local Classwork=require('lh_classwork')
 local Projects=require('lh_projects')
+local Mastery=require('lh_mastery')
+local mastery=Mastery.new()
 local guide_input=Input.new()
 local station_life=StationLife.new()
 local guide_index=0
@@ -83,7 +85,15 @@ local function notify(msg)
     end
   end)
 end
+local function release_mastery()
+  if mastery.owned then
+    local restored=Mastery.release(mastery,Game.cooldown_view(),Game.cooldown_write)
+    if not restored then log('Native cooldown lease could not be restored; no blind overwrite') end
+  end
+  Mastery.reset(mastery)
+end
 local function reset_session(reason)
+  release_mastery()
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
   guide_index=0; meeting_activity='any'; Game.reset_guide()
@@ -199,6 +209,9 @@ local function tick()
       identity=current; store=Store.new(identity.house); s=store.state
     elseif not current and identity then reset_session('identity unavailable') end
     last_clock=c; last_snapshot=snap; actor=snap and snap.actor or nil
+    if C.experimental_magic_mastery or mastery.owned then
+      Mastery.tick(mastery,Game.cooldown_view(),s,C.experimental_magic_mastery and identity~=nil and not suspended and not restart_pending and snap~=nil,Game.cooldown_write)
+    end
     Repair.expire(repair,c,os.time())
     local msg=Core.tick(s,c)
     if msg then notify(msg) end
@@ -499,6 +512,7 @@ key('F11',function()
   if not c or not current then log('Load a character with a known identity first'); return end
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
+  release_mastery()
   store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
@@ -517,6 +531,7 @@ local function lifecycle()
   hook('/Script/Phoenix.PhoenixGameInstance:LoadGame',function(ctx,slot,index)
     safe('native load slot',function()
       local name=Game.text(slot:get()); local i=index:get()
+      release_mastery()
       if name and type(i)=='number' then log('Native load requested: slot='..name..' index='..i..' (no automatic profile attachment)') end
     end)
   end)
@@ -524,6 +539,7 @@ local function lifecycle()
     log('Native save lifecycle observed; exact-byte checkpoint requires matched offline profile')
   end)
   hook('/Script/Engine.PlayerController:ClientRestart',function()
+    release_mastery()
     restart_pending=true
   end)
   hook('/Script/Phoenix.Biped_Player:OnSaveGameLoaded',function(ctx)
