@@ -119,7 +119,9 @@ local function release_mastery()
   Mastery.reset(mastery)
 end
 local function reset_session(reason)
-  StationPrompt.release(station_prompt,Game.station_prompt_read,Game.station_prompt_write); StationPrompt.reset(station_prompt)
+  if StationPrompt.release(station_prompt,Game.station_prompt_read,Game.station_prompt_write) then StationPrompt.reset(station_prompt)
+  elseif station_prompt.owned then station_prompt.retiring=true
+  else log('Native station permission no longer matches; no blind overwrite') end
   release_mastery()
   if lumos.owned then Lumos.release(lumos,Game.lumos_view(clock(),true),Game.lumos_radius) end; Lumos.reset(lumos); Lumos.reset_mode(lumos)
   if store.path then suspended=true end
@@ -299,7 +301,7 @@ local function tick()
       if dialogue.pending then local result=Dialogue.poll(dialogue,c,Game.current_dialogue(),os.time()); if result then log('Native dialogue asset: '..result) end end
       if native_flow.pending then
         local req=NativeFlow.poll(native_flow,c,Game.current_dialogue(),current,os.time())
-        if req then
+        if req and not restart_pending and not suspended then
           if req.kind=='meeting_plan' and C.npc_life then local e=NPC.plan(s,c,req.npc,req.activity,C.persistent_npc_routines); if e then commit(e) else notify('Сегодня нет свободного времени для встречи') end
           elseif req.kind=='meeting_cancel' and C.npc_life then local e=NPC.cancel(s,c,req.npc); if e then commit(e) end
           elseif req.kind=='field_offer' and C.field_trips and snap then local e=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,C.school_expeditions,C.broom_field_trips,C.mount_field_trips); if e then commit(e); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0} end

@@ -10,7 +10,7 @@ local function same(a,b)
 end
 function L.new() return {blocked={},manual=false} end
 function L.toggle(l) l.manual=not l.manual; return l.manual end
-function L.enabled(l,cfg) return cfg.experimental_lumos_radius==true and (cfg.lumos_manual_mode~=true or l.manual==true) end
+function L.enabled(l,cfg) return cfg.experimental_lumos_radius==true and (cfg.developer_shortcuts~=true or cfg.lumos_manual_mode~=true or l.manual==true) end
 function L.reset(l) l.previous=nil; l.seconds=0; l.minutes=0; l.emitted=false end
 function L.reset_mode(l) l.manual=false end
 function L.sample(l,s,v)

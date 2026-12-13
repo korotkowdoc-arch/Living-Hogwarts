@@ -13,9 +13,9 @@ local cfg={npc_leisure_windows={{720,840,'meal'},{900,1020,'study'},{1080,1320}}
 assert(A.window({minute=730},cfg).activity=='meal')
 assert(not A.window({minute=910},cfg))
 assert(A.window({minute=1100},cfg).activity=='relax')
-local l=L.new(); local lc={experimental_lumos_radius=true,lumos_manual_mode=true}
+local l=L.new(); local lc={experimental_lumos_radius=true,lumos_manual_mode=true,developer_shortcuts=true}
 assert(not L.enabled(l,lc)); assert(L.toggle(l)); assert(L.enabled(l,lc))
-L.reset_mode(l); assert(not L.enabled(l,lc))
+L.reset_mode(l); assert(not L.enabled(l,lc)); lc.developer_shortcuts=false; assert(L.enabled(l,lc))
 local map='world'
 local t={day=100,status='active',map=F.map_id(map),target='anchor',activity='solo',started='start'}
 local target={id='anchor',map=map,available=true,pos={x=12000,y=0,z=0}}

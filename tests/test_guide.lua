@@ -8,5 +8,7 @@ assert(pages[1].body:find('Student',1,true))
 local seen=false
 for _,p in ipairs(pages) do if p.body:find('Поппи',1,true) then seen=true end end
 assert(seen)
-local p,i=G.next(s,c,id,cfg,#pages); assert(i==1 and p.body:find('Ctrl+F4',1,true))
+local p,i=G.next(s,c,id,cfg,#pages); assert(i==1 and not p.body:find('Ctrl+F4',1,true))
+cfg.developer_shortcuts=true
+local debug_page,j=G.next(s,c,id,cfg,#pages); assert(j==1 and debug_page.body:find('Ctrl+F4',1,true))
 print('PASS: native guide page model, relationships, school, cyclic navigation')
