@@ -32,6 +32,10 @@ function B.start(b,v,landmarks)
   return true
 end
 function B.current(b) local r=b.run; return r and r.points[r.index] end
+function B.arrival_candidate(b,v)
+  local t=B.current(b)
+  return t and good(v) and dist(v.pos,t.pos)<=25
+end
 function B.hint(b,v)
   local t=B.current(b)
   if not t or not good(v) then return nil end
