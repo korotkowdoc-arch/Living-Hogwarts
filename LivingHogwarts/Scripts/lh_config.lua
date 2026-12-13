@@ -49,6 +49,8 @@ return {
   experimental_conversation_actions=false, -- opt-in native interaction, does not create dialogue assets
   conversation_npcs={}, -- exact verified NPC IDs; empty denies all
   experimental_companion_actions=false, -- opt-in native game state changes; separate test save only
+  experimental_meeting_companions=false, -- auto request native follow for an explicit nearby plan; separate test save
+  meeting_companion_npcs={}, -- exact permitted NPC IDs; empty denies all
   field_trips=true,
   school_expeditions=true, -- up to three distinct live destinations per day; no fast travel credit
   auto_expedition_legs=true, -- continue after actual arrival; same participants, no automatic waypoint
