@@ -56,6 +56,7 @@ local Classwork=require('lh_classwork')
 local Projects=require('lh_projects')
 local Mastery=require('lh_mastery')
 local Wages=require('lh_wages')
+local Routines=require('lh_routines')
 local SpellCooldown=require('lh_spell_cooldown')
 local spell_cooldown=SpellCooldown.new()
 local mastery=Mastery.new()
@@ -143,7 +144,7 @@ local function commit(e)
   elseif e.kind=='social' and e.activity=='meal' then notify('Совместное время за столом: '..e.npc..' | доверие +1')
   elseif e.kind=='home_wait' then notify('Ожидание до утра завершено')
   elseif e.kind=='world_seen' then log('Witnessed native event completion: '..e.reason)
-  elseif e.kind=='meet_plan' then notify('Личный план встречи: '..e.npc..' | '..NPC.activity_labels[e.activity or 'any']..' | дневник Ctrl+F4')
+  elseif e.kind=='meet_plan' or e.kind=='meet_plan_routine' then notify('Личный план встречи: '..e.npc..' | '..NPC.activity_labels[e.activity or 'any']..(e.kind=='meet_plan_routine' and ' | время по наблюдениям' or '')..' | дневник Ctrl+F4')
   elseif e.kind=='meet_done' then
     local meeting=s.meetings[e.day..':'..e.npc]
     notify((meeting and meeting.activity=='outing' and 'Совместная прогулка и занятие завершены: ' or 'Встреча состоялась: ')..e.npc)
@@ -230,7 +231,10 @@ local function tick()
     if C.npc_life and identity and not suspended then
       for _,e in ipairs(NPC.completions(s,c)) do commit(e) end
       if snap and snap.travel=='foot' and snap.combat==false and snap.asleep==false and (C.observe_npc_routines or NPC.has_active_meeting(s,c)) then
-        if NPC.scan_due(people,snap) then NPC.update(people,snap,Game.nearby_npcs(snap,s.relationships,C)) end
+        if NPC.scan_due(people,snap) then
+          NPC.update(people,snap,Game.nearby_npcs(snap,s.relationships,C))
+          if C.persistent_npc_routines then for _,e in ipairs(Routines.events(s,people,snap)) do commit(e) end end
+        end
         for _,msg in ipairs(NPC.alerts(people,s,snap,C)) do notify(msg) end
         if C.experimental_meeting_greetings then
           local npc=NPC.greeting_candidate(people,s,snap,C.greeting_npcs)
@@ -378,7 +382,7 @@ if C.npc_life then
   key('F10',function()
     local c=clock(); local current=Game.identity(); local r=life.recent
     if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house or not r or c.stamp-r.stamp<0 or c.stamp-r.stamp>5 then return end
-    local e=NPC.plan(s,c,r.npc,meeting_activity); if e then commit(e) else notify('Нет доступного личного плана встречи на сегодня') end
+    local e=NPC.plan(s,c,r.npc,meeting_activity,C.persistent_npc_routines); if e then commit(e) else notify('Нет доступного личного плана встречи на сегодня') end
   end,true)
   if C.experimental_npc_navigation then
     key('F8',function()
