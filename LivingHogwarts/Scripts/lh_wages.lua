@@ -5,10 +5,10 @@ local rates={potions=30,herbology=25,beasts=35,trade=30,forage=20,explorer=40,fl
 local projects={apothecary=75,explorer=90,society=40,scholar=40}
 local function int(n,a,b) return type(n)=='number' and n==math.floor(n) and n>=a and n<=b end
 function P.track(s,e)
-  local amount=e.kind=='contract_done' and rates[e.subject] or e.kind=='project_done' and projects[e.subject]
+  local amount=e.kind=='contract_done' and rates[e.subject] or e.kind=='project_done' and projects[e.subject] or e.kind=='repair_job_done' and 25
   if not amount then return end
   if not s.wages[e.id] then
-    s.wages[e.id]={day=e.day,minute=e.minute,amount=amount,subject=e.subject,status='earned'}
+    s.wages[e.id]={day=e.day,minute=e.minute,amount=amount,subject=e.kind=='repair_job_done' and 'artificer' or e.subject,status='earned'}
   end
 end
 function P.next(s,c,balance)
