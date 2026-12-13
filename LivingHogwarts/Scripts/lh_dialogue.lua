@@ -1,8 +1,17 @@
 -- Link an explicitly dispatched, loaded conversation asset to actual gameplay state.
 local D={}
 local Bonds=require('lh_bonds')
-function D.new() return {} end
-function D.reset(d) d.pending=nil end
+function D.new() return {registered={},attempted={}} end
+function D.reset(d) d.pending=nil; d.registered={}; d.attempted={}; d.next_scan=nil end
+function D.expose(d,wall,choose,register)
+  if d.pending or (d.next_scan and wall<d.next_scan) then return nil end
+  d.next_scan=wall+5; d.registered=d.registered or {}; d.attempted=d.attempted or {}
+  local v=choose(d.attempted)
+  if not v or d.attempted[v.key] then return nil end
+  d.attempted[v.key]=true
+  if register(v)==true then d.registered[v.key]=true; return 'registered' end
+  return 'unconfirmed'
+end
 -- Choose authored assets by actual context, never generate speech or invent consent.
 function D.select(entries,state,c,npc)
   if type(entries)~='table' then return nil end

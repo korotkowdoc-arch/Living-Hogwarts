@@ -57,7 +57,9 @@ function S.restore(data,house,current,identity)
     else
       local e=J.decode(line)
       if not e then return nil,'invalid checkpoint event' end
-      local ok,err=S.commit(s,e); if not ok then return nil,err end
+      if type(e.day)~='number' or type(e.minute)~='number' or e.minute~=math.floor(e.minute) or e.minute<0 or e.minute>=1440 or stamp(e)<s.last or s.count>=20000 then return nil,'invalid checkpoint timestamp or limit' end
+      local ok,err=Core.apply(s.state,e); if not ok then return nil,err end
+      s.last=stamp(e); s.count=s.count+1; s.records[#s.records+1]=line
     end
   end
   if first or s.last>current then return nil,'checkpoint is newer than loaded game' end

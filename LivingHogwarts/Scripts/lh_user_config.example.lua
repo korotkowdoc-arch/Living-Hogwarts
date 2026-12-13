@@ -7,6 +7,11 @@ return {
   -- experimental_native_station_prompts=true,
   -- native_station_prompts={}, -- exact station permissions/callout/action, verify on installed build
   -- native_dialogue_actions={}, -- authored native choices, no vanilla choice remapping
+  -- native_conversation_entries={}, -- dedicated NPC + actual authored DB ID and loaded asset
+  -- experimental_native_conversation_entries=true,
+  -- native_quest_conditions={}, -- only author-created lh_ mission IDs, exact condition
+  -- experimental_native_quest_conditions=true,
+  -- native_broom_courses={}, -- author-defined actual landmark IDs
   -- experimental_companion_actions=true,
   -- experimental_conversation_actions=true,
   -- experimental_meal_actions=true,

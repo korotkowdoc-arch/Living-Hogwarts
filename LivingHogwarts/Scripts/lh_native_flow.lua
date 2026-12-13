@@ -2,7 +2,7 @@
 -- No keyboard, synthetic dialogue, or inference from arbitrary story choices.
 local N={}
 local NPC=require('lh_npc')
-local allowed={meeting_plan=true,meeting_cancel=true,field_offer=true,field_cancel=true,wage_claim=true}
+local allowed={meeting_plan=true,meeting_cancel=true,field_offer=true,field_cancel=true,wage_claim=true,broom_course=true,broom_cancel=true}
 function N.new() return {} end
 function N.reset(n) n.pending=nil; n.used={} end
 function N.match(cfg,v,raw)
@@ -12,7 +12,8 @@ function N.match(cfg,v,raw)
   if type(spec)~='table' or spec.asset~=v.asset or type(spec.action)~='string' or spec.action=='' or raw.action~=spec.action or type(raw.total)~='number' or raw.total~=spec.total or raw.total<2 or raw.total>100 or raw.total~=math.floor(raw.total) or type(raw.choice)~='number' or raw.choice~=math.floor(raw.choice) or raw.choice<0 or raw.choice>raw.total then return nil end
   local choice=type(spec.choices)=='table' and spec.choices[raw.choice]
   if type(choice)~='table' or not allowed[choice.kind] or (choice.kind=='meeting_plan' and not NPC.activity_labels[choice.activity]) then return nil end
-  return {kind=choice.kind,activity=choice.activity,npc=raw.npc,asset=v.asset,conversation=raw.conversation}
+  if choice.kind=='broom_course' and (type(choice.course)~='string' or not choice.course:match('^[%w_%-]+$')) then return nil end
+  return {kind=choice.kind,activity=choice.activity,course=choice.course,npc=raw.npc,asset=v.asset,conversation=raw.conversation}
 end
 function N.capture(n,c,view,identity,raw,cfg,wall)
   local req=N.match(cfg,view,raw)

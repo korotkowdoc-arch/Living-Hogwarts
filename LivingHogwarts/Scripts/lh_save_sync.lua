@@ -9,7 +9,7 @@ local function absolute(p)
 end
 local function read(path,limit)
   local f,err,code=io.open(path,'rb')
-  if not f then return code==2 and false or nil,err end
+  if not f then if code==2 then return false,err end; return nil,err end
   local size=f:seek('end')
   if not size or size>limit or not f:seek('set',0) then f:close(); return nil,'file exceeds limit or cannot seek' end
   local bytes=f:read('*a'); f:close()
@@ -19,7 +19,7 @@ end
 -- Explicit paths are discovered at installation or supplied by the author.
 -- Never resolve an arbitrary native slot string as a filesystem path.
 function M.config(cfg)
-  if type(cfg)~='table' or not absolute(cfg.native_checkpoint_dir) or type(cfg.native_save_files)~='table' or #cfg.native_save_files<1 or #cfg.native_save_files>16 then return nil end
+  if type(cfg)~='table' or type(cfg.profile_path)=='string' and cfg.profile_path~='' or not absolute(cfg.native_checkpoint_dir) or type(cfg.native_save_files)~='table' or #cfg.native_save_files<1 or #cfg.native_save_files>16 then return nil end
   local list,seen={},{}
   for _,v in ipairs(cfg.native_save_files) do
     local p=type(v)=='table' and v.path
@@ -125,14 +125,21 @@ function M.begin_load(m,slot,index,wall)
   end
   return false
 end
+function M.unknown_load(m,wall)
+  if m.cfg and not m.load then M.begin_load(m,nil,nil,wall) end
+end
 function M.confirm_load(m)
   if m.load then m.load.confirmed=true end
 end
+function M.confirm_player(m)
+  if m.load then m.load.player_confirmed=true end
+end
+function M.cancel_save(m) m.saving=nil end
 function M.poll_load(m,wall,ready)
   local l=m.load
   if not l then return nil end
   if wall<l.wall or wall-l.wall>180 then m.load=nil; return {status='timeout'} end
-  if not l.confirmed or not ready then return nil end
+  if not l.confirmed or not l.player_confirmed or not ready then return nil end
   m.load=nil
   if l.file and read(l.file.path,MAX_SAVE)~=l.bytes then return {status='changed'} end
   return {status=l.status,profile=l.profile}

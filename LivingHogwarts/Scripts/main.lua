@@ -46,6 +46,8 @@ local EventRoutes=require('lh_event_routes')
 local event_routes=EventRoutes.new()
 local Dialogue=require('lh_dialogue')
 local NativeFlow=require('lh_native_flow')
+local NativeQuests=require('lh_native_quests')
+local native_quests=NativeQuests.new()
 local home=Home.new()
 local world=World.new()
 local dialogue=Dialogue.new()
@@ -121,6 +123,7 @@ local function release_mastery()
   Mastery.reset(mastery)
 end
 local function reset_session(reason)
+  SaveSync.cancel_save(saves)
   if StationPrompt.release(station_prompt,Game.station_prompt_read,Game.station_prompt_write) then StationPrompt.reset(station_prompt)
   elseif station_prompt.owned then station_prompt.retiring=true
   else log('Native station permission no longer matches; no blind overwrite') end
@@ -130,7 +133,7 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); NativeFlow.reset(native_flow); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
+  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); NativeFlow.reset(native_flow); NativeQuests.reset(native_quests); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
   Observe.reset(observer); Flight.reset(flight); Travel.reset(journey); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached; safe reattachment required' or ''))
 end
@@ -165,6 +168,7 @@ local function commit(e)
     if store.locked then suspended=true; log('Progress suspended: '..tostring(err)) end
     return false
   end
+  if C.experimental_native_quest_conditions then NativeQuests.prove(native_quests,e) end
   if e.kind=='presence' then notify('Посещение занятия зачтено: +2 балла факультету')
   elseif e.kind=='classwork' then log('Verified classroom result: '..e.subject..' '..e.spell)
   elseif e.kind=='class_grade' then notify('Зачёт Living Hogwarts: '..e.score..'/100 | +2 балла факультету')
@@ -316,6 +320,18 @@ local function tick()
     if identity and not suspended then
       if home.pending then local e=Home.poll(home,c,snap,os.time()); if e then commit(e) end end
       if dialogue.pending then local result=Dialogue.poll(dialogue,c,Game.current_dialogue(),os.time()); if result then log('Native dialogue asset: '..result) end end
+      if C.experimental_native_conversation_entries and next(C.native_conversation_entries or {}) and not restart_pending then
+        local result=Dialogue.expose(dialogue,os.time(),function(attempted) return Game.native_conversation_candidate(C,attempted) end,Game.register_native_conversation)
+        if result then log('Native conversation registration: '..result) end
+      end
+      if C.experimental_native_quest_conditions and not restart_pending and not saves.load then
+        local ready=Game.current_dialogue()
+        if ready and ready.ready==true then
+          NativeQuests.observe(native_quests,C.native_quest_conditions,c,os.time(),Game.native_quest_view)
+          local result,mission=NativeQuests.dispatch(native_quests,Game.native_quest_view,Game.native_quest_complete)
+          if result then log('Native quest condition '..result..': '..mission) end
+        end
+      end
       if native_flow.pending then
         local req=NativeFlow.poll(native_flow,c,Game.current_dialogue(),current,os.time())
         if req and not restart_pending and not suspended then
@@ -323,6 +339,10 @@ local function tick()
           elseif req.kind=='meeting_cancel' and C.npc_life then local e=NPC.cancel(s,c,req.npc); if e then commit(e) end
           elseif req.kind=='field_offer' and C.field_trips and snap then local e=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,C.school_expeditions,C.broom_field_trips,C.mount_field_trips); if e then commit(e); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0} end
           elseif req.kind=='field_cancel' and C.field_trips then local e=Field.cancel(Field.active(s,c),c,store.count+1); if e then commit(e); Field.reset(field) end
+          elseif req.kind=='broom_course' and C.broom_courses and snap then
+            local entry=(C.native_broom_courses or {})[req.course]
+            if BroomCourse.arm(course,snap,entry,Game.landmarks(snap.map)) then notify('Приготовься к полёту у стартового ориентира') end
+          elseif req.kind=='broom_cancel' then BroomCourse.reset(course)
           elseif req.kind=='wage_claim' and C.experimental_native_wages and store.path and not store.locked then local _,msg=Wages.claim(s,c,Game.wage_view(C),commit,function(view,amount) return Game.wage_credit(C,view,amount) end,clock,function(view,amount) return Game.wage_preflight(C,view,amount) end); notify(msg) end
         end
       end
@@ -346,6 +366,14 @@ local function tick()
       end
     else Sleep.reset(sleep) end
     if C.experimental_world_event_routes then EventRoutes.prune(event_routes,c,snap) end
+    if C.broom_courses and course.ticket then
+      local v=snap and snap.travel=='broom' and Game.course_snapshot(snap) or snap
+      if not identity or suspended or restart_pending then BroomCourse.reset(course)
+      else
+        local result=BroomCourse.poll_ticket(course,v,Game.landmark,s.broom_records,os.time())
+        if result=='started' then notify(BroomCourse.hint(course,v) or 'Полёт начат') end
+      end
+    end
     if C.broom_courses and course.run then
       local v=identity and not suspended and not restart_pending and Game.course_snapshot(snap) or nil
       local target=BroomCourse.current(course)
@@ -827,7 +855,7 @@ key('F11',function()
   if not loaded then log('Profile refused: '..tostring(err)); return end
   release_mastery()
   if lumos.owned then Lumos.release(lumos,Game.lumos_view(c,true),Game.lumos_radius) end; Lumos.reset(lumos); Lumos.reset_mode(lumos)
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); NativeFlow.reset(native_flow); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); NativeFlow.reset(native_flow); NativeQuests.reset(native_quests); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Travel.reset(journey); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
@@ -864,15 +892,18 @@ local function lifecycle()
       local ok,why=SaveSync.post_save(saves,os.time()); log('Native save checkpoint: '..tostring(why))
     end)
   end)
+  hook('/Script/Phoenix.SaveManager:ExecutePreGameLoad',function()
+    if SaveSync.enabled(saves) then SaveSync.unknown_load(saves,os.time()); suspended=true end
+  end)
   hook('/Script/Phoenix.SaveManager:ExecutePostGameLoad',function() end,function()
-    if SaveSync.enabled(saves) then SaveSync.confirm_load(saves) end
+    if SaveSync.enabled(saves) then SaveSync.unknown_load(saves,os.time()); SaveSync.confirm_load(saves); suspended=true end
   end)
   hook('/Script/Engine.PlayerController:ClientRestart',function()
     release_mastery(); SpellCooldown.reset(spell_cooldown)
     restart_pending=true
   end)
   hook('/Script/Phoenix.Biped_Player:OnSaveGameLoaded',function(ctx)
-    safe('load lifecycle',function() if Game.same_player(ctx:get()) then reset_session('OnSaveGameLoaded'); if saves.load then suspended=true end end end)
+    safe('load lifecycle',function() if Game.same_player(ctx:get()) then reset_session('OnSaveGameLoaded'); if SaveSync.enabled(saves) then SaveSync.unknown_load(saves,os.time()); SaveSync.confirm_player(saves); suspended=true end end end)
   end)
 end
 local function finish_assignment(c,subject)

@@ -4,6 +4,11 @@ return {
   diagnostics=true,
   developer_shortcuts=false, -- all F-key/gamepad chord tools are development-only
   natural_progress=true, -- ordinary confirmed gameplay starts matching career work
+  native_conversation_entries={}, -- dedicated NPC -> exact loaded asset/path/id with authored DB registration; empty denies all
+  experimental_native_conversation_entries=false,
+  native_quest_conditions={}, -- authored=true, mission='lh_...', step=exact condition, kind=verified outcome, optional subject/npc/reason/activity/spell/amount
+  experimental_native_quest_conditions=false,
+  native_broom_courses={}, -- course ID -> {anchors={exact real start,point1,point2,point3}}
   native_dialogue_actions={}, -- exact NPC -> conversation ID -> {asset=full loaded asset name,action=exact native analytics action,total=N,choices={[index]={kind='meeting_plan',activity='study'}}}; authored content only
   interval_ms=2000,
   -- Passive observers do not modify native game state. Active experiments require explicit opt-in.

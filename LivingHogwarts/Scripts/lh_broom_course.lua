@@ -11,7 +11,7 @@ local function target(v,map)
   return v and type(v.id)=='string' and #v.id<=60 and v.id:match('^[%w_:%-%.]+$') and v.map==map and v.available==true and pos(v.pos)
 end
 function B.new() return {} end
-function B.reset(b) b.run=nil end
+function B.reset(b) b.run=nil; b.ticket=nil end
 function B.start(b,v,landmarks)
   if b.run or not good(v) then return false end
   local counts={}
@@ -87,6 +87,39 @@ function B.start_race(b,v,landmarks,records)
   if not points then return false end
   b.run={points=points,index=1,previous=v,start=v.wall,metres=0,leg=0,actor=v.actor,map=v.map,broom=v.flight.actor,race={map=mk,anchor=anchor.id,best=record and record.best}}
   return true
+end
+-- A fixed course is authored against actual available landmarks, not generated from the nearest points.
+function B.arm(b,v,entry,landmarks)
+  if b.run or b.ticket or not v or v.travel~='foot' or v.onfoot~=true or v.combat~=false or v.asleep~=false or not v.clock or not pos(v.pos) or type(entry)~='table' or type(entry.anchors)~='table' or #entry.anchors~=4 then return false end
+  local rows,counts={},{}
+  for _,l in ipairs(landmarks or {}) do if target(l,v.map) then rows[l.id]=l; counts[l.id]=(counts[l.id] or 0)+1 end end
+  local points,used={},{}
+  for _,id in ipairs(entry.anchors) do
+    if counts[id]~=1 or used[id] then return false end
+    local l=rows[id]
+    if #points==0 then if dist(v.pos,l.pos)>25 then return false end
+    else local d=dist(points[#points].pos,l.pos); if d<100 or d>700 then return false end end
+    used[id]=true; points[#points+1]=l
+  end
+  b.ticket={points=points,actor=v.actor,map=v.map,day=v.clock.day,wall=v.wall,stamp=v.clock.stamp}
+  return true
+end
+function B.poll_ticket(b,v,live,records,wall)
+  local t=b.ticket; if not t then return nil end
+  if not v or v.actor~=t.actor or v.map~=t.map or not v.clock or v.clock.day~=t.day or v.clock.stamp<t.stamp or v.clock.stamp-t.stamp>30 or wall<t.wall or wall-t.wall>120 or not pos(v.pos) or dist(v.pos,t.points[1].pos)>25 then b.ticket=nil; return 'expired' end
+  if v.travel=='foot' or v.travel=='mount' then return nil end
+  if not good(v) then b.ticket=nil; return 'expired' end
+  local points={}
+  for i,l in ipairs(t.points) do
+    local current=live(v.map,l.id)
+    if not target(current,v.map) or current.id~=l.id or dist(current.pos,l.pos)>2 then b.ticket=nil; return 'expired' end
+    if i>1 then points[#points+1]=current end
+  end
+  local mk=map_key(v.map); local anchor=t.points[1].id
+  local old=records and records[B.key(mk,anchor,points[1].id,points[2].id,points[3].id)]
+  b.ticket=nil
+  b.run={points=points,index=1,previous=v,start=v.wall,metres=0,leg=0,actor=v.actor,map=v.map,broom=v.flight.actor,race={map=mk,anchor=anchor,best=old and old.best}}
+  return 'started'
 end
 -- Segment/sphere intersection catches fast fly-throughs between samples.
 local function crosses(a,b,p)

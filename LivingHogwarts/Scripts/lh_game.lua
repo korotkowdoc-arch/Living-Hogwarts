@@ -1076,8 +1076,76 @@ function G.dialogue_asset(npc,entry)
     local asset=StaticFindObject(entry.path)
     local class=StaticFindObject('/Script/Phoenix.StoryGraph_Conversation')
     if not valid(asset) or not valid(class) or not asset:IsA(class) then return nil end
-    return {key=asset:GetFullName(),id=entry.id,path=entry.path}
+    return {key=asset:GetFullName(),id=entry.id,path=entry.path,npc=npc,target=target:GetFullName(),actor=p:GetFullName(),map=map}
   end)
+end
+-- A Creator Kit conversation must already exist in the native DB. Register
+-- only a dedicated authored ID on an explicitly permitted actor with NO other
+-- conversation entries, never replacing a story option or starting speech.
+local function native_conversation_target(v)
+  return safe(function()
+    local p=free_player(false)
+    if not valid(p) or p:GetFullName()~=v.actor then return nil end
+    local ready=G.current_dialogue()
+    if not ready or ready.active~=false or ready.ready~=true then return nil end
+    local target
+    for _,o in ipairs(FindAllOf('Biped_Character') or {}) do
+      if valid(o) and G.npc_id(o)==v.npc and o:GetFullName()==v.target then
+        if target then return nil end; target=o
+      end
+    end
+    if not valid(target) or target:IsDead()~=false or target:InCombatMode()~=false then return nil end
+    local a,b=pos(p),pos(target)
+    if (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2>300^2 then return nil end
+    return target
+  end)
+end
+local function native_conversation_entries(target)
+  return safe(function()
+    local db=StaticFindObject('/Script/Phoenix.Default__UI_DB_Library')
+    if not valid(db) then return nil end
+    local out={}
+    local present=db:TargetHasConversationEntries(target:GetCharacterID(),target,out)
+    if type(present)~='boolean' or type(out.MissionInteraction)~='boolean' then return nil end
+    return {present=present,mission=out.MissionInteraction}
+  end)
+end
+function G.native_conversation_candidate(cfg,attempted)
+  return safe(function()
+    local entries=cfg.native_conversation_entries or {}
+    local ids={}; for npc in pairs(entries) do ids[#ids+1]=npc end; table.sort(ids)
+    local candidate
+    for _,npc in ipairs(ids) do
+      local spec=entries[npc]
+      if type(spec)=='table' and spec.dedicated_npc==true and spec.db_registered==true and type(spec.id)=='string' and spec.id:lower():match('^lh_[%w_]+$') then
+        local v=G.dialogue_asset(npc,spec)
+        if v and not attempted[v.key] and v.key==spec.asset then
+          local target=native_conversation_target(v); local state=target and native_conversation_entries(target)
+          if state and state.present==false and state.mission==false then
+            if candidate then return nil end
+            candidate=v
+          end
+        end
+      end
+    end
+    return candidate
+  end)
+end
+function G.register_native_conversation(v)
+  return safe(function()
+    if type(v.id)~='string' or not v.id:lower():match('^lh_[%w_]+$') then return false end
+    local verified=G.dialogue_asset(v.npc,v)
+    if not verified or verified.key~=v.key or verified.target~=v.target then return false end
+    local target=native_conversation_target(v)
+    local before=target and native_conversation_entries(target)
+    if not before or before.present~=false or before.mission~=false then return false end
+    local p=G.player()
+    if not valid(p) or not valid(p.ConversationComponent) then return false end
+    -- EConversationType.Standard = 5 in the historical SDK.
+    p.ConversationComponent:RegisterConversationNoCallbacksBP(target:GetCharacterID(),v.id,5)
+    local after=native_conversation_entries(target)
+    return after and after.present==true and after.mission==false
+  end)==true
 end
 function G.start_dialogue_asset(npc,asset)
   return safe(function()
@@ -1087,6 +1155,30 @@ function G.start_dialogue_asset(npc,asset)
     if not valid(p) or not valid(p.ConversationComponent) then return false end
     local o=StaticFindObject(asset.path)
     return p.ConversationComponent:StartConversationWithAssetBP(npc,asset.id,o)==true
+  end)==true
+end
+function G.native_quest_view(entry)
+  return safe(function()
+    if type(entry)~='table' or type(entry.mission)~='string' or not entry.mission:lower():match('^lh_[%w_]+$') or entry.authored~=true or type(entry.step)~='string' then return nil end
+    local mgr=StaticFindObject('/Script/Phoenix.Default__MissionManager')
+    if not valid(mgr) then return nil end
+    local status=mgr:GetMissionStatusBP(entry.mission)
+    local step=G.text(mgr:GetMissionStepBP(entry.mission))
+    local complete=mgr:GetMissionStepCompletedBP(entry.mission,entry.step)
+    if type(status)~='number' or type(complete)~='boolean' then return nil end
+    return {active=status==2,step=step,complete=complete,status=status}
+  end)
+end
+function G.native_quest_complete(entry)
+  return safe(function()
+    local v=G.native_quest_view(entry)
+    local dialog=G.current_dialogue()
+    if not dialog or dialog.ready~=true or not v or v.active~=true or v.step~=entry.step or v.complete~=false then return false end
+    local mgr=StaticFindObject('/Script/Phoenix.Default__MissionManager')
+    if not valid(mgr) then return false end
+    mgr:CompleteBlueprintConditionBP(entry.mission,entry.step)
+    local after=G.native_quest_view(entry)
+    return after and after.complete==true
   end)==true
 end
 function G.current_dialogue()
