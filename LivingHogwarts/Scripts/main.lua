@@ -31,6 +31,8 @@ local Economy=require('lh_economy')
 local Contracts=require('lh_contracts')
 local economy=Economy.new()
 local NPC=require('lh_npc')
+local NPCActivities=require('lh_npc_activities')
+local npc_activities=NPCActivities.new()
 local Astronomy=require('lh_astronomy')
 local people=NPC.new()
 local astronomy=Astronomy.new()
@@ -112,7 +114,7 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
+  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -308,10 +310,33 @@ local function tick()
     if C.observe_flight and identity and not suspended then
       local e=Flight.sample(flight,snap,store.count+1); if e then commit(e) end
     else Flight.reset(flight) end
+    if C.experimental_npc_activities and identity and not suspended and not restart_pending and store.path and not store.locked then
+      local pending_task=npc_activities.pending
+      if pending_task then
+        local view=snap and Game.npc_activity_view(pending_task.entry.npc,snap.map)
+        local result=NPCActivities.poll(npc_activities,snap,view)
+        if result and commit(result) then log('Native student station occupation verified: '..result.npc) end
+      elseif not companion.pending and not companion.owned then
+        local e=NPCActivities.select(npc_activities,s,snap,C.npc_daily_activities,C.npc_activity_students)
+        if e then
+          local target=Game.npc_activity_preflight(snap,e)
+          if not target then NPCActivities.defer(npc_activities,e,snap.wall)
+          else
+            local intent=NPCActivities.intent(e,snap)
+            if intent and commit(intent) then
+              local accepted=Game.npc_activity_dispatch(snap,e,target)
+              NPCActivities.result(npc_activities,e,snap,target,accepted)
+              log('Native student station task: '..e.npc..' | request '..(accepted and 'accepted' or 'not confirmed')..'; no retry')
+            end
+          end
+        end
+      end
+    else NPCActivities.reset(npc_activities) end
     if C.observe_stations and identity and not suspended then
       if C.npc_life and snap and snap.station and not snap.station.partner then
         local target=NPC.station_partner(s,c,snap.station.kind)
-        local match=target and Game.station_meeting(snap,target)
+        local expected=target and NPCActivities.partner(npc_activities,snap,target)
+        local match=target and Game.station_meeting(snap,target,expected)
         if match then snap.station.partner=match.id; snap.station.partner_key=match.key; snap.station.planned=true end
       end
       for _,e in ipairs(StationLife.sample(station_life,snap)) do commit(e) end
@@ -346,7 +371,7 @@ local function tick()
     if (C.experimental_companion_actions or C.experimental_meeting_companions) and (companion.pending or companion.owned) then
       local msg=Companion.poll(companion,Game.companion_context(nil,false),os.time()); if msg then notify(msg) end
     end
-    if C.experimental_meeting_companions and identity and not suspended and not restart_pending and snap and snap.travel=='foot' and snap.combat==false and snap.asleep==false then
+    if C.experimental_meeting_companions and not npc_activities.pending and identity and not suspended and not restart_pending and snap and snap.travel=='foot' and snap.combat==false and snap.asleep==false then
       local rows=NPC.fresh(people,snap) and people.list or {}
       local now=os.time()
       local req=MeetingCompanion.step(meeting_companion,s,c,companion,rows,C.meeting_companion_npcs,now,C.npc_life)
@@ -575,6 +600,7 @@ if C.experimental_companion_actions or C.experimental_meeting_companions then
     if not c or not identity or not current or suspended or current.name~=identity.name or current.house~=identity.house then return end
     local r=life.recent
     local recent=r and c.stamp>=r.stamp and c.stamp-r.stamp<=5 and r.npc or nil
+    if npc_activities.pending then notify('Сейчас ожидается завершение занятия NPC'); return end
     MeetingCompanion.manual(meeting_companion)
     local context=Game.companion_context(recent,true)
     local _,msg=Companion.request(companion,context,recent,os.time(),Game.companion_dispatch)
@@ -622,7 +648,7 @@ key('F11',function()
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
   release_mastery()
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
