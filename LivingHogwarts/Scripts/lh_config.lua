@@ -9,6 +9,7 @@ return {
   observe_repairs=true, -- read-only real object state transitions
   observe_interactions=true,
   practical_assignments=true,
+  school_assessments=true, -- actual classroom results + observed attendance; mod-only grades
   observe_crafting=true,
   observe_trade=true,
   observe_inventory=true, -- actual count deltas; purchases/foraging, never changes inventory
