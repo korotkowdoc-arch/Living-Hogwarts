@@ -214,6 +214,10 @@ local function tick()
       if snap and snap.travel=='foot' and snap.combat==false and snap.asleep==false and (C.observe_npc_routines or NPC.has_active_meeting(s,c)) then
         if NPC.scan_due(people,snap) then NPC.update(people,snap,Game.nearby_npcs(snap,s.relationships,C)) end
         for _,msg in ipairs(NPC.alerts(people,s,snap,C)) do notify(msg) end
+        if C.experimental_meeting_greetings then
+          local npc=NPC.greeting_candidate(people,s,snap,C.greeting_npcs)
+          if npc and Greetings.auto(greetings,c,npc,C.greeting_npcs,os.time(),Game.greet_npc) then log('Native planned-meeting greeting request accepted: '..npc..'; reaction unconfirmed') end
+        end
       end
     end
     if C.school_assessments and identity and not suspended and not s.academy.completed then
