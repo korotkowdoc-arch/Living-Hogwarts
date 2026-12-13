@@ -316,8 +316,12 @@ local function tick()
         local view=snap and Game.npc_activity_view(pending_task.entry.npc,snap.map)
         local result=NPCActivities.poll(npc_activities,snap,view)
         if result and commit(result) then log('Native student station occupation verified: '..result.npc) end
-      elseif not companion.pending and not companion.owned then
-        local e=NPCActivities.select(npc_activities,s,snap,C.npc_daily_activities,C.npc_activity_students)
+      elseif not companion.pending and not companion.owned and NPCActivities.due(npc_activities,snap) then
+        local entries={}; for _,e in ipairs(C.npc_daily_activities or {}) do entries[#entries+1]=e end
+        if C.experimental_npc_auto_leisure and not Core.active(c,s) and not NPC.has_active_meeting(s,c) then
+          for _,e in ipairs(Game.npc_leisure_entries(snap,C)) do entries[#entries+1]=e end
+        end
+        local e=NPCActivities.select(npc_activities,s,snap,entries,C.npc_activity_students)
         if e then
           local target=Game.npc_activity_preflight(snap,e)
           if not target then NPCActivities.defer(npc_activities,e,snap.wall)
