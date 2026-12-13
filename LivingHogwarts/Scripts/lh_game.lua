@@ -603,6 +603,43 @@ function G.use_food(cfg)
     return lib:UseItemByName(character,item,variation)==true
   end)==true
 end
+-- Only a unique player-owned native Lumos tool and its own light component.
+function G.lumos_view(c)
+  return safe(function()
+    local ctl=G.controlled(); if not ctl or ctl.travel~='foot' or not c then return nil end
+    local p=ctl.player; local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
+    if not map or p:IsDead()~=false then return nil end
+    local ui=FindFirstOf('UIManager'); local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics')
+    if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or not valid(gs) or gs:IsGamePaused(p)~=false then return nil end
+    local tool
+    for _,o in ipairs(FindAllOf('LumosSpellTool') or {}) do
+      if valid(o) and G.owner_is_player(o) then if tool then return nil end; tool=o end
+    end
+    if not valid(tool) then return nil end
+    local ember=tool:GetLumosActor(); if not valid(ember) or ember:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    local st=p:GetCharacterStateInfo(); if not valid(st) then return nil end
+    local active=tool:IsLumosActive()
+    local v={actor=p:GetFullName(),map=map,tool=tool:GetFullName(),ember=ember:GetFullName(),active=active,clock=c,wall=os.time(),safe=p:InCombatMode()==false and st:IsAsleep()==false and st:IsDueling()==false}
+    local cls=StaticFindObject('/Script/Engine.PointLightComponent'); if not valid(cls) then return v end
+    local components=ember:GetComponentsByClass(cls); local light,count=nil,0
+    components:ForEach(function(_,entry) local comp=entry:get(); if valid(comp) then light=comp; count=count+1 end end)
+    if count==1 and valid(light:GetOwner()) and light:GetOwner():GetFullName()==v.ember then
+      v.component=light:GetFullName(); v.radius=light.AttenuationRadius
+    end
+    return v
+  end)
+end
+function G.lumos_radius(expected,radius)
+  return safe(function()
+    local c=G.clock(); local v=G.lumos_view(c)
+    if not v or not expected or v.actor~=expected.actor or v.tool~=expected.tool or v.ember~=expected.ember or v.component~=expected.component or v.map~=expected.map or type(v.radius)~='number' or type(expected.radius)~='number' or math.abs(v.radius-expected.radius)>=0.05 or type(radius)~='number' or radius~=radius or radius<50 or radius>10000 then return nil end
+    if radius>v.radius and (v.active~=true or v.safe~=true) then return nil end
+    local component=StaticFindObject(v.component)
+    if not valid(component) or not valid(component:GetOwner()) or component:GetOwner():GetFullName()~=v.ember then return nil end
+    component:SetAttenuationRadius(radius)
+    return component.AttenuationRadius
+  end)
+end
 function G.repair_view(info,c)
   return safe(function()
     if not c or not valid(info) then return nil end
