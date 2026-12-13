@@ -9,6 +9,8 @@ return {
   experimental_magic_mastery=false, -- native combat-only cooldown coefficient, max +15%; separate test save
   experimental_individual_cooldowns=false, -- mutually exclusive with global mastery modifier
   individual_cooldowns={}, -- spell ID -> {raw=exact SpellType, cooldown_name=verified FName, seconds_per_rank=signed adjustment, improvement='increase'|'decrease'}
+  observe_lumos=true, -- actual player-owned active Lumos, no hit needed
+  experimental_lumos_radius=false, -- local radius +10/20/30% by utility mastery, separate test save
   observe_repairs=true, -- read-only real object state transitions
   observe_interactions=true,
   practical_assignments=true,
