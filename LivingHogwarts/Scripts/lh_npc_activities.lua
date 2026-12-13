@@ -17,14 +17,26 @@ function A.due(a,v)
 end
 -- Reserve the leisure part of a plan for actual station activity, rather
 -- than auto-assigning the same NPC as a follower at the same time.
-function A.holds_meeting(s,c,entries,allow)
+local function active_plan(s,c)
   local t
   for _,v in pairs(s.meetings or {}) do
     if v.day==c.day and v.status=='planned' and not v.evidence and c.minute>=v.start and c.minute<=v.finish then
-      if t then return false end; t=v
+      if t then return nil end; t=v
     end
   end
-  if not t or not allow or allow[t.npc]~=true then return false end
+  return t
+end
+function A.leisure_plan(s,c,allow)
+  local t=active_plan(s,c)
+  if not t or not allow or allow[t.npc]~=true or (s.npc_tasks or {})[c.day..':'..t.npc] or c.minute>=t.finish-5 then return nil end
+  if t.activity=='relax' or (t.activity=='outing' and (t.stages or {}).travel and not (t.stages or {}).activity) then return t end
+end
+function A.holds_meeting(s,c,entries,allow,auto_leisure)
+  local t=active_plan(s,c)
+  if not t or not allow or allow[t.npc]~=true or (s.npc_tasks or {})[c.day..':'..t.npc] then return false end
+  local total=0; for k in pairs(s.npc_tasks or {}) do if k:match('^'..c.day..':') then total=total+1 end end
+  if total>=4 then return false end
+  if auto_leisure and A.leisure_plan(s,c,allow) then return true end
   if t.activity=='outing' and not (t.stages or {}).travel then return false end
   for _,e in ipairs(entries or {}) do
     if entry(e) and e.player_station and e.npc==t.npc and c.minute>=e.start and c.minute<e.finish-5 and (t.activity==e.activity or t.activity=='any' or t.activity=='outing' and not (t.stages or {}).activity) then return true end
