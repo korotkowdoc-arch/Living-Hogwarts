@@ -122,7 +122,9 @@ local function release_mastery()
   end
   Mastery.reset(mastery)
 end
-local function reset_session(reason)
+local function reset_session(reason,streaming)
+  if streaming and not suspended then SaveSync.park(saves,store,identity,last_clock,os.time())
+  elseif not streaming then SaveSync.drop_park(saves) end
   SaveSync.cancel_save(saves)
   if StationPrompt.release(station_prompt,Game.station_prompt_read,Game.station_prompt_write) then StationPrompt.reset(station_prompt)
   elseif station_prompt.owned then station_prompt.retiring=true
@@ -267,7 +269,7 @@ local function tick()
   local ok,err=pcall(function()
     local c=clock()
     if not c then
-      if last_clock or restart_pending then reset_session('player unavailable') end
+      if last_clock or restart_pending then reset_session('player unavailable',true) end
       return
     end
     if last_clock and c.stamp<last_clock.stamp then reset_session('clock rewind') end
@@ -292,18 +294,21 @@ local function tick()
       -- ClientRestart can be mounting/dismounting. Only keep a profile if the same
       -- live rider, identity, map and a short physical transition are established.
       if not (identity and current and identity.name==current.name and identity.house==current.house and Flight.same_rider_transition(last_snapshot,snap)) then
-        reset_session('ClientRestart without verified riding transition')
+        reset_session('ClientRestart without verified riding transition',true)
       else
         restart_pending=false; Observe.reset(observer); Life.reset(life); Shared.reset(shared); Flight.reset(flight); Travel.reset(journey); if not C.broom_field_trips and not C.mount_field_trips then Field.reset(field) end; field_cache={map=nil,id=nil,target=nil,wall=0}
         log('Verified same-rider transport transition')
       end
     end
-    if snap and actor and actor~=snap.actor then reset_session('pawn changed') end
-    if not snap and actor then reset_session('controlled pawn unavailable') end
+    if snap and actor and actor~=snap.actor then reset_session('pawn changed',true) end
+    if not snap and actor then reset_session('controlled pawn unavailable',true) end
     if current and (not identity or current.name~=identity.name or current.house~=identity.house) then
       if identity then reset_session('character identity changed') end
-      identity=current; store=Store.new(identity.house); s=store.state
-    elseif not current and identity then reset_session('identity unavailable') end
+      identity=current
+      local recovered=SaveSync.resume(saves,current,c,os.time())
+      store=recovered or Store.new(identity.house); s=store.state
+      if recovered then suspended=false; log('Same loaded character history preserved across world streaming') end
+    elseif not current and identity then reset_session('identity unavailable',true) end
     last_clock=c; last_snapshot=snap; actor=snap and snap.actor or nil
     if C.experimental_magic_mastery or mastery.owned then
       Mastery.tick(mastery,Game.cooldown_view(),s,C.experimental_magic_mastery and identity~=nil and not suspended and not restart_pending and snap~=nil,Game.cooldown_write)
@@ -367,7 +372,8 @@ local function tick()
     else Sleep.reset(sleep) end
     if C.experimental_world_event_routes then EventRoutes.prune(event_routes,c,snap) end
     if C.broom_courses and course.ticket then
-      local v=snap and snap.travel=='broom' and Game.course_snapshot(snap) or snap
+      local v=snap
+      if v and v.travel=='broom' then v=Game.course_snapshot(v) end
       if not identity or suspended or restart_pending then BroomCourse.reset(course)
       else
         local result=BroomCourse.poll_ticket(course,v,Game.landmark,s.broom_records,os.time())
@@ -905,6 +911,7 @@ local function lifecycle()
   hook('/Script/Phoenix.Biped_Player:OnSaveGameLoaded',function(ctx)
     safe('load lifecycle',function() if Game.same_player(ctx:get()) then reset_session('OnSaveGameLoaded'); if SaveSync.enabled(saves) then SaveSync.unknown_load(saves,os.time()); SaveSync.confirm_player(saves); suspended=true end end end)
   end)
+  saves.guard=registered['/Script/Phoenix.PhoenixGameInstance:LoadGame']==true and registered['/Script/Phoenix.SaveManager:ExecutePreGameLoad']==true and registered['/Script/Phoenix.SaveManager:ExecutePostGameLoad']==true and registered['/Script/Phoenix.Biped_Player:OnSaveGameLoaded']==true
 end
 local function finish_assignment(c,subject)
   local done=Magic.completion(s,c,subject)

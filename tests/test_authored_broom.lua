@@ -16,4 +16,10 @@ assert(b.run.race.anchor=='a0' and b.run.points[3].id=='a3')
 B.reset(b); assert(B.arm(b,view('foot',0,1),entry,points))
 assert(B.poll_ticket(b,view('broom',3000,2),live,{},2)=='expired' and not b.run)
 B.reset(b); assert(not B.arm(b,view('foot',0,1),{anchors={'a0','a1','a1','a3'}},points))
+assert(B.arm(b,view('foot',0,1),entry,points))
+local bad=view('broom',0,2); bad.flight.force_landing=true
+assert(B.poll_ticket(b,bad,live,{},2)=='expired' and not b.run)
+assert(B.arm(b,view('foot',0,1),entry,points))
+local fighting=view('foot',0,2); fighting.combat=true
+assert(B.poll_ticket(b,fighting,live,{},2)=='expired')
 print('PASS: authored race, real start, takeoff, exact route and departure guard')

@@ -106,6 +106,7 @@ function M.post_save(m,wall)
   return publish(m,m.cfg.files[changed],after[changed],s.profile)
 end
 function M.begin_load(m,slot,index,wall)
+  m.parked=nil
   if not m.cfg then return false end
   m.saving=nil
   m.load={wall=wall,slot=slot,index=index,confirmed=false,status='unmapped'}
@@ -126,6 +127,7 @@ function M.begin_load(m,slot,index,wall)
   return false
 end
 function M.unknown_load(m,wall)
+  m.parked=nil
   if m.cfg and not m.load then M.begin_load(m,nil,nil,wall) end
 end
 function M.confirm_load(m)
@@ -135,6 +137,21 @@ function M.confirm_player(m)
   if m.load then m.load.player_confirmed=true end
 end
 function M.cancel_save(m) m.saving=nil end
+function M.park(m,store,identity,clock,wall)
+  if not m.cfg or m.guard~=true or m.load or m.parked or not store or store.path or store.locked or not identity or not clock or type(clock.stamp)~='number' then return false end
+  m.parked={store=store,name=identity.name,house=identity.house,stamp=math.max(clock.stamp,store.last or -1),wall=wall}
+  return true
+end
+function M.resume(m,identity,clock,wall)
+  local p=m.parked
+  if not p or m.load then return nil end
+  if wall<p.wall or wall-p.wall>120 then m.parked=nil; return nil,'expired' end
+  if not identity or not clock then return nil end
+  m.parked=nil
+  if identity.name~=p.name or identity.house~=p.house or clock.stamp<p.stamp then return nil,'identity or clock changed' end
+  return p.store
+end
+function M.drop_park(m) m.parked=nil end
 function M.poll_load(m,wall,ready)
   local l=m.load
   if not l then return nil end
@@ -146,5 +163,6 @@ function M.poll_load(m,wall,ready)
 end
 function M.expire(m,wall)
   if m.saving and (wall<m.saving.wall or wall-m.saving.wall>120) then m.saving=nil end
+  if m.parked and (wall<m.parked.wall or wall-m.parked.wall>120) then m.parked=nil end
 end
 return M

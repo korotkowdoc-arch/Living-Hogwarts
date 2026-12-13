@@ -90,7 +90,7 @@ function B.start_race(b,v,landmarks,records)
 end
 -- A fixed course is authored against actual available landmarks, not generated from the nearest points.
 function B.arm(b,v,entry,landmarks)
-  if b.run or b.ticket or not v or v.travel~='foot' or v.onfoot~=true or v.combat~=false or v.asleep~=false or not v.clock or not pos(v.pos) or type(entry)~='table' or type(entry.anchors)~='table' or #entry.anchors~=4 then return false end
+  if b.run or b.ticket or not v or v.travel~='foot' or v.onfoot~=true or v.combat~=false or v.asleep~=false or not v.clock or not num(v.clock.stamp) or not num(v.wall) or type(v.actor)~='string' or type(v.map)~='string' or not pos(v.pos) or type(entry)~='table' or type(entry.anchors)~='table' or #entry.anchors~=4 then return false end
   local rows,counts={},{}
   for _,l in ipairs(landmarks or {}) do if target(l,v.map) then rows[l.id]=l; counts[l.id]=(counts[l.id] or 0)+1 end end
   local points,used={},{}
@@ -107,7 +107,11 @@ end
 function B.poll_ticket(b,v,live,records,wall)
   local t=b.ticket; if not t then return nil end
   if not v or v.actor~=t.actor or v.map~=t.map or not v.clock or v.clock.day~=t.day or v.clock.stamp<t.stamp or v.clock.stamp-t.stamp>30 or wall<t.wall or wall-t.wall>120 or not pos(v.pos) or dist(v.pos,t.points[1].pos)>25 then b.ticket=nil; return 'expired' end
-  if v.travel=='foot' or v.travel=='mount' then return nil end
+  if v.travel=='foot' then
+    if v.onfoot==true and v.combat==false and v.asleep==false then return nil end
+    b.ticket=nil; return 'expired'
+  end
+  if v.travel=='mount' and not v.mount then return nil end
   if not good(v) then b.ticket=nil; return 'expired' end
   local points={}
   for i,l in ipairs(t.points) do
