@@ -201,7 +201,7 @@ local function companion_manager()
   if not list or #list~=1 or not valid(list[1]) then return nil end
   return list[1]
 end
-function G.companion_context(recent,full)
+function G.companion_context(recent,full,meeting)
   return safe(function()
     local mgr=companion_manager()
     if not mgr then return nil end
@@ -213,8 +213,12 @@ function G.companion_context(recent,full)
     local c={forced=forced~='' and forced:lower()~='none',primary=primary,
       any=mgr:HasAnyCompanion(),following=mgr:HasPrimaryFollowingCompanion(),disabled=mgr:AreSystemicCompanionsDisabled(),safe=false}
     if not full then return c end
-    local p=G.player()
-    if not valid(p) or p:IsDead()~=false or p:InCombatMode()~=false or p.CharacterMovement.MovementMode~=1 then return c end
+    local ctl=G.controlled(); local p=ctl and ctl.player
+    if not valid(p) or ctl.travel~='foot' or p:IsDead()~=false or p:InCombatMode()~=false or p.CharacterMovement.MovementMode~=1 then return c end
+    if meeting then
+      local ui=FindFirstOf('UIManager')
+      if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or not valid(ctl.controller) or ctl.controller:IsMoveInputIgnored()~=false then return c end
+    end
     local st=p:GetCharacterStateInfo()
     if not valid(st) or st:IsAsleep()~=false then return c end
     local cc=p.ConversationComponent
@@ -226,14 +230,23 @@ function G.companion_context(recent,full)
     local list=FindAllOf('Biped_Character')
     local pp=pos(p); local map=p:GetFullName():match(' (%S+)%.PersistentLevel%.')
     if not map or not list then return c end
-    local count=0
+    local count,match=0,nil
     for _,npc in ipairs(list) do
-      if G.npc_id(npc)==recent and npc:IsDead()==false and npc:GetFullName():match(' (%S+)%.PersistentLevel%.')==map then
-        local np=pos(npc)
-        if (pp.x-np.x)^2+(pp.y-np.y)^2+(pp.z-np.z)^2<=450^2 then count=count+1 end
+      if G.npc_id(npc)==recent and npc:GetFullName():match(' (%S+)%.PersistentLevel%.')==map then
+        count=count+1; match=npc
       end
     end
-    if count~=1 then return c end
+    if count~=1 or not valid(match) or match:IsDead()~=false then return c end
+    local np=pos(match); local limit=meeting and 300 or 450
+    if (pp.x-np.x)^2+(pp.y-np.y)^2+(pp.z-np.z)^2>limit^2 then return c end
+    if meeting then
+      local state=match:GetCharacterStateInfo()
+      if match:InCombatMode()~=false or not valid(state) or state:IsAsleep()~=false then return c end
+      local pm=FindAllOf('PopulationManager') or {}
+      if #pm~=1 or not valid(pm[1]) then return c end
+      local se=pm[1]:GetScheduledEntityFromActor(match,false)
+      if not valid(se) or se:IsEnabled()~=true or se:CurrentlyInFlesh()~=true or not valid(se:GetFlesh()) or se:GetFlesh():GetFullName()~=match:GetFullName() or se:IsInPlayerInteraction()~=false or se:IsInTransit()~=false or se:IsWaitingForStation()~=false then return c end
+    end
     c.target=recent; c.unlocked={}
     local array=mgr:GetUnlockedSystemicCompanions()
     array:ForEach(function(_,entry)
