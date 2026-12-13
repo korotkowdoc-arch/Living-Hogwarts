@@ -113,7 +113,7 @@ local function release_mastery()
 end
 local function reset_session(reason)
   release_mastery()
-  Lumos.release(lumos,Game.lumos_view(clock()),Game.lumos_radius); lumos=Lumos.new()
+  Lumos.release(lumos,Game.lumos_view(clock()),Game.lumos_radius); Lumos.reset(lumos)
   if store.path then suspended=true end
   store=Store.new(C.house); s=store.state
   guide_index=0; meeting_activity='any'; Game.reset_guide()
@@ -691,7 +691,7 @@ key('F11',function()
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
   release_mastery()
-  Lumos.release(lumos,Game.lumos_view(c),Game.lumos_radius); lumos=Lumos.new()
+  Lumos.release(lumos,Game.lumos_view(c),Game.lumos_radius); Lumos.reset(lumos)
   store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
