@@ -7,6 +7,8 @@ return {
   observe_spell_start=true,
   observe_spell_effect=true,
   experimental_magic_mastery=false, -- native combat-only cooldown coefficient, max +15%; separate test save
+  experimental_individual_cooldowns=false, -- mutually exclusive with global mastery modifier
+  individual_cooldowns={}, -- spell ID -> {raw=exact SpellType, cooldown_name=verified FName, seconds_per_rank=signed adjustment, improvement='increase'|'decrease'}
   observe_repairs=true, -- read-only real object state transitions
   observe_interactions=true,
   practical_assignments=true,
