@@ -1130,6 +1130,31 @@ function G.gamepad_chord(keys)
     return {a=x,b=y}
   end)
 end
+-- Verified teaching station configured by exact native NPC ID and station name.
+function G.teacher_view(snap,lesson,cfg)
+  return safe(function()
+    if not snap or not lesson or not cfg or not cfg.school then return nil end
+    local sub=lesson[3]; local entry=(cfg.teachers or {})[sub]
+    if type(entry)~='table' or type(entry.npc)~='string' or type(entry.station)~='string' or not require('lh_classwork').in_room(snap,sub,cfg.school) then return nil end
+    local p=free_player(false); local ui=FindFirstOf('UIManager'); if not p or p:GetFullName()~=snap.actor or not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false then return nil end
+    local target
+    for _,o in ipairs(FindAllOf('Biped_Character') or {}) do
+      if G.npc_id(o)==entry.npc and o:GetFullName():match(' (%S+)%.PersistentLevel%.')==snap.map then
+        if target then return nil end; target=o
+      end
+    end
+    if not valid(target) or target:IsDead()~=false or target:InCombatMode()~=false then return nil end
+    local st=target:GetCharacterStateInfo(); if not valid(st) or st:IsAsleep()~=false then return nil end
+    local a,b=pos(p),pos(target); local d=(a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2
+    if d>1200^2 then return nil end
+    local sc=target:GetCurrentStation(); if not valid(sc) or sc:IsStationActive()~=true or sc:GetFullName()~=entry.station then return nil end
+    local o=sc:GetOwner(); if not valid(o) or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=snap.map then return nil end
+    local pm=FindAllOf('PopulationManager') or {}; if #pm~=1 or not valid(pm[1]) then return nil end
+    local se=pm[1]:GetScheduledEntityFromActor(target,false)
+    if not valid(se) or se:IsEnabled()~=true or se:CurrentlyInFlesh()~=true or not valid(se:GetFlesh()) or se:GetFlesh():GetFullName()~=target:GetFullName() or se:IsInTransit()~=false or se:IsWaitingForStation()~=false or se:IsInPlayerInteraction()~=false then return nil end
+    return {actor=snap.actor,map=snap.map,teacher=target:GetFullName(),npc=entry.npc,station=entry.station,subject=sub,clock=snap.clock,wall=snap.wall,distance=math.sqrt(d)/100}
+  end)
+end
 function G.room_context(map)
   return safe(function()
     local systems=FindAllOf('MapSubSystem') or {}
