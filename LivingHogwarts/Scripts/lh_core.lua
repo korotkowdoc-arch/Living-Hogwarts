@@ -37,7 +37,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3},relax={2,1}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},assignment_advanced={},repairs={},repair_daily={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},dialogue_events={},dialogue_effects={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},field_counts={},field_visits={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},classwork={},class_grades={},projects={},project_completions={},mastery={},wages={},wage_daily={},npc_routines={},routine_daily={},academy=Terms.new()}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},assignment_advanced={},repairs={},repair_daily={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},dialogue_events={},dialogue_effects={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},field_counts={},field_visits={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},classwork={},class_grades={},projects={},project_completions={},mastery={},wages={},wage_daily={},npc_routines={},routine_daily={},bed_sleeps={},broom_courses={},academy=Terms.new()}
 end
 function M.active(c,s)
   if s and s.academy and s.academy.completed then return nil end
@@ -281,6 +281,15 @@ function M.apply(s,e)
   elseif e.kind=='home_wait' then
     if e.reason~='morning' or not bounded(e.amount,1,660) or not bounded(e.minute,420,430) or s.home_waits[e.day] then return false,'invalid morning wait' end
     s.home_waits[e.day]=e.amount
+  elseif e.kind=='bed_sleep' then
+    if e.id~='bed_sleep:'..e.day or e.reason~='own_bed' or e.amount~=60 or not bounded(e.minute,0,1439) or s.bed_sleeps[e.day] then return false,'invalid sleep result' end
+    s.bed_sleeps[e.day]=e.minute
+  elseif e.kind=='broom_course' then
+    if e.reason~='three_landmarks' or not bounded(e.amount,200,50000) or not bounded(e.score,10,900) or not bounded(e.minute,0,1439) then return false,'invalid course result' end
+    local t=s.broom_courses[e.day] or {count=0,best=900,metres=0}
+    if t.count>=3 then return false,'daily course cap' end
+    t.count=t.count+1; t.best=math.min(t.best,e.score); t.metres=t.metres+e.amount; s.broom_courses[e.day]=t
+    s.career.flight=(s.career.flight or 0)+3
   elseif e.kind=='world_seen' then
     if not validid(e.reason) then return false,'invalid world event' end
     local k=e.day..':'..e.reason
