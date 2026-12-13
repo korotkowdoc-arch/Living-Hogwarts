@@ -20,13 +20,18 @@ T.reset(t); T.sample(t,view(0,0),rows,2)
 assert(not T.sample(t,view(1,10000),rows,2),'teleport is not a journey')
 T.reset(t); T.sample(t,view(0,0),rows,3)
 assert(not T.sample(t,view(1,2000,'broom'),rows,3),'mode change resets journey')
-local state={relationships={a={},b={},c={}},meetings={},npc_routines={}}
+local state={relationships={a={},b={},c={},d={}},meetings={},npc_routines={}}
 local c={day=100,minute=480}
 local a=assert(N.plan(state,c,'a','study',false)); assert(N.apply(state,a))
 local b=assert(N.plan(state,c,'b','meal',false))
 assert(b.kind=='meet_plan_window' and b.score==565 and b.amount==625)
 b.score=564; assert(not N.apply(state,b)); b.score=565; assert(N.apply(state,b))
-assert(not N.plan(state,c,'c','outing',false))
+local outing=assert(N.plan(state,c,'c','outing',false)); assert(outing.score==635 and N.apply(state,outing))
+assert(not N.plan(state,c,'d','study',false))
+local school={relationships={a={}},meetings={},npc_routines={},academy={completed=false}}
+-- Day 103 is Monday ((103+3)%7 == 1); first free 60-min window after both classes.
+local lesson=assert(N.plan(school,{day=103,minute=510},'a','study',false))
+assert(lesson.kind=='meet_plan_window' and lesson.score==730 and N.apply(school,lesson))
 local mastery={repair_daily={['1:a']=true,['1:b']=true,['2:a']=true,['2:b']=true,['3:c']=true}}
 local rank,days,total=M.repair_rank(mastery); assert(rank==1 and days==3 and total==5)
 -- Closest first anchor is a dead end; the other three form a legal route.

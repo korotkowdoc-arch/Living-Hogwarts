@@ -1,6 +1,7 @@
 -- Actual population observations, never a synthetic NPC schedule or promise.
 local N={}
 local Routines=require('lh_routines')
+local Timetable=require('lh_timetable')
 local function id(v) return type(v)=='string' and #v<=75 and v:match('^[%w_:%-%.]+$')~=nil end
 function N.new() return {list={},map=nil,stamp=nil,wall=nil,history={}} end
 local function clear_current(n) n.list={}; n.map=nil; n.stamp=nil; n.wall=nil end
@@ -182,6 +183,9 @@ local function free_window(state,c,start,duration)
         after=math.max(after,t.finish+10)
       end
     end
+    for _,l in ipairs(Timetable.for_day(c.day,state)) do
+      if start<l[2]+10 and start+duration+10>l[1] then after=math.max(after,l[2]+10) end
+    end
     if after==start then return start end
     start=after
   end
@@ -221,7 +225,7 @@ function N.apply(state,e)
       expected=available
     end
     if e.score~=expected or e.amount~=expected+duration or e.amount>=1440 then return false,'invalid meeting time' end
-    state.meetings[key]={npc=e.npc,day=e.day,start=e.score,finish=e.amount,status='planned',activity=e.activity or 'any',learned=learned and learned.days or nil}
+    state.meetings[key]={npc=e.npc,day=e.day,start=e.score,finish=e.amount,status='planned',activity=e.activity or 'any',learned=learned and learned.days or nil,shifted=e.kind=='meet_plan_window' or nil}
   elseif e.kind=='meet_done' then
     local t=state.meetings[key]
     if not t or t.status~='planned' or type(e.minute)~='number' or e.minute<t.start or e.minute>=1440 or not t.evidence_by_id or not t.evidence_by_id[e.reason] or e.minute<t.evidence_by_id[e.reason].minute then return false,'no matching meeting evidence' end
@@ -265,7 +269,7 @@ function N.meetings(state,c,cfg)
     if t.day==c.day then
       local function tm(m) return string.format('%02d:%02d',math.floor(m/60),m%60) end
       local line=((cfg.npc_labels or {})[t.npc] or t.npc)..' '..tm(t.start)..'–'..tm(t.finish)..' · '..N.activity_labels[t.activity or 'any']..' · '..(t.status=='done' and 'состоялась' or c.minute>t.finish and 'время истекло' or 'личный план')
-      if t.learned then line=line..' | по '..t.learned..' дням наблюдений' end
+      if t.shifted then line=line..' | свободное окно календаря' elseif t.learned then line=line..' | по '..t.learned..' дням наблюдений' end
       if t.activity=='outing' then
         local stages=t.stages or {}
         line=line..'\n  Прогулка или путешествие: '..(stages.travel and 'да' or 'нет')..' | Учёба, трапеза или отдых: '..(stages.activity and 'да' or 'нет')

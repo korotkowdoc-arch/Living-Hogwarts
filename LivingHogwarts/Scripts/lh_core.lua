@@ -31,12 +31,7 @@ function M.clock(y,m,d,minute)
   return {day=z,weekday=(z+3)%7,minute=minute,stamp=z*1440+minute,date=string.format('%04d-%02d-%02d',y,m,d)}
 end
 -- weekday: Sunday=0. 1800-01-01 was Wednesday.
-M.lessons={
- [1]={{540,600,'potions','Зельеварение'},{660,720,'defence','Защита от тёмных искусств'}},
- [2]={{540,600,'charms','Заклинания'},{660,720,'herbology','Травология'}},
- [3]={{540,600,'transfiguration','Трансфигурация'},{840,900,'beasts','Уход за магическими существами'}},
- [4]={{540,600,'potions','Зельеварение'},{660,720,'charms','Заклинания'}},
- [5]={{540,600,'defence','Защита от тёмных искусств'},{660,720,'herbology','Травология'},{1260,1320,'astronomy','Астрономия'}}}
+M.lessons=require('lh_timetable').lessons
 M.houses={'gryffindor','slytherin','ravenclaw','hufflepuff'}
 local houses={} for _,h in ipairs(M.houses) do houses[h]=true end
 local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do subjects[l[3]]=true end end
