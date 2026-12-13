@@ -46,6 +46,7 @@ local world=World.new()
 local dialogue=Dialogue.new()
 local Bonds=require('lh_bonds')
 local Repair=require('lh_repair')
+local RepairJobs=require('lh_repair_jobs')
 local Lumos=require('lh_lumos')
 local lumos=Lumos.new()
 local repair=Repair.new()
@@ -181,6 +182,10 @@ local function commit(e)
       return Teacher.evidence(teacher,s,e,v)
     end)
     if proof and commit(proof) then notify('Практический результат в присутствии преподавателя') end
+  end
+  if C.repair_jobs and e.kind=='repair' then
+    local result=RepairJobs.complete(s,e)
+    if result and commit(result) then notify('Поручение по восстановлению выполнено | опыт мастера +3') end
   end
   -- Classroom evidence is sampled synchronously after a verified source event.
   -- No cached position or source from another character is accepted.
@@ -623,6 +628,23 @@ if C.experimental_companion_actions or C.experimental_meeting_companions then
     local _,msg=Companion.request(companion,context,recent,os.time(),Game.companion_dispatch)
     notify(msg)
   end,true)
+end
+if C.repair_jobs and C.observe_repairs then
+  key('F12',function()
+    local c=clock(); local current=Game.identity()
+    if not c or not current or not identity or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
+    local job=s.repair_jobs[c.day]
+    if not job then
+      local e,target=RepairJobs.choose(s,c,Game.repair_job_targets(c))
+      if not e then notify('Нет подтверждённых повреждённых предметов поблизости'); return end
+      if not commit(e) then return end
+      job=s.repair_jobs[c.day]
+      notify('Поручение: восстановить обнаруженный предмет в '..math.floor(target.distance)..' м обычным Репаро')
+    elseif job.status=='done' then notify('Поручение по восстановлению сегодня уже выполнено'); return end
+    if C.experimental_repair_job_navigation then
+      if Game.repair_job_route(c,job) then notify('Маршрут к повреждённому предмету') else notify('Предмет или свободный маршрут сейчас недоступны') end
+    end
+  end,false)
 end
 key('F12',function()
   if not identity then return end
