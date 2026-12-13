@@ -56,6 +56,8 @@ local Classwork=require('lh_classwork')
 local Projects=require('lh_projects')
 local Mastery=require('lh_mastery')
 local Wages=require('lh_wages')
+local SpellCooldown=require('lh_spell_cooldown')
+local spell_cooldown=SpellCooldown.new()
 local mastery=Mastery.new()
 local guide_input=Input.new()
 local station_life=StationLife.new()
@@ -101,7 +103,7 @@ local function reset_session(reason)
   store=Store.new(C.house); s=store.state
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
+  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
   Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
@@ -536,7 +538,7 @@ key('F11',function()
   local loaded,err=Store.open(C.profile_path,current.house,c.stamp,current.name)
   if not loaded then log('Profile refused: '..tostring(err)); return end
   release_mastery()
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
@@ -562,7 +564,7 @@ local function lifecycle()
     log('Native save lifecycle observed; exact-byte checkpoint requires matched offline profile')
   end)
   hook('/Script/Engine.PlayerController:ClientRestart',function()
-    release_mastery()
+    release_mastery(); SpellCooldown.reset(spell_cooldown)
     restart_pending=true
   end)
   hook('/Script/Phoenix.Biped_Player:OnSaveGameLoaded',function(ctx)
@@ -604,7 +606,25 @@ local function spell_event(kind,obj,target)
   cast_debounce[key]=now
   local count=kind=='spell' and s.spells or s.practice
   local n=(count[k] or 0)+1
-  if commit{id=kind..':'..k..':'..n,kind=kind,day=c.day,minute=c.minute,spell=m.spell,subject=m.subject} and kind=='spell' then
+  local ok=commit{id=kind..':'..k..':'..n,kind=kind,day=c.day,minute=c.minute,spell=m.spell,subject=m.subject}
+  if ok and C.experimental_individual_cooldowns and not C.experimental_magic_mastery then
+    local entry=(C.individual_cooldowns or {})[m.spell]
+    if entry then
+      local v=Game.spell_cooldown_view(obj)
+      if v and v.profile==identity.house..':'..identity.name then
+        if kind=='practice' then SpellCooldown.start(spell_cooldown,m.spell,v,c,now,Mastery.rank(s.mastery[m.spell]))
+        elseif kind=='spell' then
+          local req=SpellCooldown.plan(spell_cooldown,m.spell,v,c,now,entry)
+          if req then
+            local result=Game.adjust_spell_cooldown(obj,req)
+            if SpellCooldown.result(spell_cooldown,req,result.before,result.after,result.attempted) then log('Verified native individual cooldown adjustment: '..m.spell)
+            elseif result.attempted then log('Individual cooldown blocked for session: '..m.spell..'; unexpected native readback') end
+          end
+        end
+      end
+    end
+  end
+  if ok and kind=='spell' then
     if m.spell~='avada_kedavra' and m.spell~='crucio' and m.spell~='imperio' then
       shared_result(c,m.subject,m.spell)
       finish_assignment(c,m.subject)
