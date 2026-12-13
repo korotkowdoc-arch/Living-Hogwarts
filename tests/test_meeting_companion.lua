@@ -39,4 +39,13 @@ assert(not A.step(a,state,c,companion,{row},allow,183,true),'do not replace manu
 companion.owned=nil; req=assert(A.step(a,state,c,companion,{row},allow,184,true)); A.result(a,req,true,184)
 companion.owned={id='poppy'}; A.manual(a); t.status='done'
 assert(not A.step(a,state,c,companion,{row},allow,185,true),'manual control suppresses automatic dismissal')
-print('PASS: physical meeting, allowlist, native companion request lifecycle and expedition preservation')
+A.reset(a); companion.owned=nil; t.status='planned'
+req=assert(A.step(a,state,c,companion,{row},allow,200,true))
+A.defer(a,req,200)
+assert(not A.step(a,state,c,companion,{row},allow,229,true))
+req=assert(A.step(a,state,c,companion,{row},allow,230,true)); A.result(a,req,true,230)
+companion.owned={id='poppy'}
+leave=assert(A.step(a,state,c,companion,{row},allow,231,false)); A.defer(a,leave,231)
+assert(not A.step(a,state,c,companion,{row},allow,260,false))
+assert(A.step(a,state,c,companion,{row},allow,261,false).action=='leave')
+print('PASS: physical meeting, allowlist, native companion request lifecycle, expedition preservation and preflight throttle')
