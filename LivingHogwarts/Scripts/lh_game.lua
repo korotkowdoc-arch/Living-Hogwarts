@@ -651,6 +651,17 @@ function G.flight_telemetry()
     return {speed_cm=math.floor(speed+0.5),boost_permille=math.floor(math.min(1,meter/max)*1000+0.5),boost=boost,hover=hover}
   end)
 end
+function G.course_snapshot(snap)
+  return safe(function()
+    local ctl=G.controlled()
+    if not snap or not ctl or ctl.travel~='broom' or not snap.flight or ctl.pawn:GetFullName()~=snap.flight.actor or ctl.player:GetFullName()~=snap.actor or not G.flight_telemetry() then return nil end
+    local p=ctl.player
+    if p:IsDead()~=false or p:InCombatMode()~=false then return nil end
+    local rotation=ctl.pawn:K2_GetActorRotation()
+    snap.yaw=rotation.Yaw
+    return snap
+  end)
+end
 -- Read actual scheduled entities for known nearby NPCs. No prediction of consent.
 local function npc_station(o,map,assigned)
   return safe(function()
@@ -872,6 +883,19 @@ local function current_station(o)
   end)
 end
 -- Only configured, nearby, loaded station components. No constructed query structs.
+-- Read the actual own-bed station even while movement controls are disabled by sleep.
+function G.sleep_view(snap)
+  return safe(function()
+    if not snap or snap.travel~='foot' or snap.asleep~=true or snap.combat~=false then return nil end
+    local p=G.player(); if not valid(p) or p:GetFullName()~=snap.actor or p:IsDead()~=false then return nil end
+    local sc=p:GetCurrentStation(); local mgr=FindAllOf('StationManager') or {}
+    if not valid(sc) or sc:IsABed()~=true or sc:IsStationActive()~=true or #mgr~=1 or not valid(mgr[1]) then return nil end
+    local own=mgr[1]:GetClosestPlayerBed(); local st=p:GetCharacterStateInfo()
+    if not valid(own) or own:GetFullName()~=sc:GetFullName() or not valid(st) or st:IsAsleep()~=true then return nil end
+    local o=sc:GetOwner(); if not valid(o) or o:GetFullName():match(' (%S+)%.PersistentLevel%.')~=snap.map then return nil end
+    return {actor=snap.actor,map=snap.map,key=sc:GetFullName(),clock=snap.clock,wall=snap.wall,own=true,asleep=true,combat=false}
+  end)
+end
 function G.furniture_view()
   return safe(function()
     local ctl=G.controlled()
