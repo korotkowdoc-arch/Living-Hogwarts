@@ -6,6 +6,7 @@ return {
   -- experimental_meal_actions=true,
   -- experimental_field_navigation=true,
   -- dual_sense_telemetry=true,
+  -- observe_journeys=false, -- disable passive physical journey journal
   -- gamepad_guide={enabled=true,keys={'Gamepad_LeftThumbstick','Gamepad_RightThumbstick'},hold=1.0},
   -- experimental_npc_greetings=true,
   -- greeting_npcs={},

@@ -164,7 +164,7 @@ local function commit(e)
     notify('Полёт завершён: '..e.score..' сек. | '..e.amount..' м'..(record and (' | рекорд маршрута '..record.best..' сек.') or '')..' | опыт лётчика +3')
   elseif e.kind=='home_wait' then notify('Ожидание до утра завершено')
   elseif e.kind=='world_seen' then log('Witnessed native event completion: '..e.reason)
-  elseif e.kind=='meet_plan' or e.kind=='meet_plan_routine' or e.kind=='meet_plan_window' then notify('Личный план встречи: '..e.npc..' | '..NPC.activity_labels[e.activity or 'any']..(e.kind=='meet_plan_routine' and ' | время по наблюдениям' or e.kind=='meet_plan_window' and ' | с учётом других встреч' or '')..' | дневник Ctrl+F4')
+  elseif e.kind=='meet_plan' or e.kind=='meet_plan_routine' or e.kind=='meet_plan_window' then notify('Личный план встречи: '..e.npc..' | '..NPC.activity_labels[e.activity or 'any']..(e.kind=='meet_plan_routine' and ' | время по наблюдениям' or e.kind=='meet_plan_window' and ' | свободное окно календаря' or '')..' | дневник Ctrl+F4')
   elseif e.kind=='meet_done' then
     local meeting=s.meetings[e.day..':'..e.npc]
     notify((meeting and meeting.activity=='outing' and 'Совместная прогулка и занятие завершены: ' or 'Встреча состоялась: ')..e.npc)

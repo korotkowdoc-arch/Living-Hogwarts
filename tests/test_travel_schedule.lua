@@ -40,4 +40,21 @@ local function l(id,x,y) local a=anchor(id,x); a.pos.y=y; return a end
 local targets={l('dead',-10000,0),l('a',65000,0),l('b',130000,0),l('c',195000,0)}
 assert(B.start(bstate,view(0,0,'broom'),targets))
 assert(bstate.run.points[1].id=='a' and bstate.run.points[3].id=='c')
+-- Verify the new event types survive the same journal format used by profiles.
+local Core=require('lh_core')
+local J=require('lh_journal')
+local Store=require('lh_store')
+local st=Store.new('ravenclaw')
+assert(Store.commit(st,assert(J.decode(assert(J.encode(e))))))
+assert(st.state.journey_totals.foot.metres==100)
+local replay=Core.new('ravenclaw')
+assert(Core.apply(replay,assert(J.decode(assert(J.encode(e))))))
+assert(replay.journeys[1].to=='b')
+local weekend=101
+for _,npc in ipairs({'a','b'}) do
+  assert(Store.commit(st,{id='intro:'..npc,kind='interaction',day=weekend,minute=480,npc=npc}))
+  local plan=assert(N.plan(st.state,{day=weekend,minute=480},npc,'study',false))
+  assert(Store.commit(st,assert(J.decode(assert(J.encode(plan))))))
+end
+assert(st.state.meetings['101:b'].start==565)
 print('PASS: physical journeys, daily cap, teleport and mode rejection, conflict-free meetings, Reparo proficiency and route backtracking')

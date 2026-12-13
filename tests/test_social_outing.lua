@@ -3,7 +3,7 @@ local N=require('lh_npc')
 local C=require('lh_core')
 local Store=require('lh_store')
 local J=require('lh_journal')
-local day=100
+local day=101
 local function clock(m) return {day=day,minute=m,stamp=day*1440+m} end
 local function social(id,activity,m,npc)
   return {id=id,kind='social',activity=activity,day=day,minute=m,npc=npc or 'poppy'}
@@ -22,7 +22,7 @@ assert(C.apply(s,social('wrong_person','walk',500,'ominis')))
 assert(#N.completions(s,clock(500))==0)
 local meal={id='meal',kind='station_meeting',activity='meal',npc='poppy',day=day,minute=505}
 assert(C.apply(s,meal))
-local t=s.meetings['100:poppy']
+local t=s.meetings['101:poppy']
 assert(t.stages.activity=='meal' and not t.stages.travel and not t.evidence)
 assert(not N.station_partner(s,clock(510),'library'))
 assert(not C.apply(s,{id='fake',kind='meet_done',day=day,minute=510,npc='poppy',reason='meal'}))
@@ -49,9 +49,9 @@ local finish=assert(N.completions(st.state,clock(510))[1])
 assert(Store.commit(st,finish))
 local replay=C.new('ravenclaw')
 for _,e in ipairs({intro,p,walk,relax,finish}) do assert(C.apply(replay,assert(J.decode(assert(J.encode(e)))))) end
-assert(replay.meetings['100:poppy'].status=='done')
-assert(replay.meetings['100:poppy'].stages.travel=='w')
-assert(replay.meetings['100:poppy'].stages.activity=='r')
+assert(replay.meetings['101:poppy'].status=='done')
+assert(replay.meetings['101:poppy'].stages.travel=='w')
+assert(replay.meetings['101:poppy'].stages.activity=='r')
 -- A partial outing cannot be completed by late evidence or on another day.
 local expired=C.new('ravenclaw')
 assert(C.apply(expired,intro))

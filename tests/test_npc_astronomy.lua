@@ -1,6 +1,6 @@
 package.path='LivingHogwarts/Scripts/?.lua;'..package.path
 local N=require('lh_npc'); local A=require('lh_astronomy'); local C=require('lh_core')
-local s=C.new('ravenclaw'); local c=C.clock(1890,10,6,550)
+local s=C.new('ravenclaw'); local c=C.clock(1890,10,4,550)
 assert(C.apply(s,{id='i',kind='interaction',day=c.day,minute=c.minute,npc='poppy'}))
 assert(C.apply(s,assert(N.plan(s,c,'poppy'))))
 assert(not N.plan(s,c,'poppy'))
@@ -9,14 +9,14 @@ local function choice(id,m)
 end
 assert(C.apply(s,choice('early',552))); assert(#N.completions(s,c)==0)
 assert(C.apply(s,choice('later',570)))
-local later=C.clock(1890,10,6,570)
+local later=C.clock(1890,10,4,570)
 local e=N.completions(s,later)[1]; assert(e and C.apply(s,e)); assert(s.meetings[c.day..':poppy'].status=='done')
 assert(s.relationships.poppy.trust==0)
 local s2=C.new('ravenclaw')
 assert(C.apply(s2,{id='i2',kind='interaction',day=c.day,minute=c.minute,npc='poppy'}))
 assert(C.apply(s2,assert(N.plan(s2,c,'poppy'))))
 assert(C.apply(s2,{id='walk',kind='social',activity='walk',day=c.day,minute=570,npc='poppy'}))
-local delayed=N.completions(s2,C.clock(1890,10,6,640))[1]
+local delayed=N.completions(s2,C.clock(1890,10,4,640))[1]
 assert(delayed and delayed.reason=='walk' and delayed.minute==640 and C.apply(s2,delayed))
 -- The journal must never rewind when a verified meeting is recorded late.
 local Store=require('lh_store')
@@ -25,7 +25,7 @@ assert(Store.commit(st,{id='store_i',kind='interaction',day=c.day,minute=550,npc
 assert(Store.commit(st,assert(N.plan(st.state,c,'poppy'))))
 assert(Store.commit(st,{id='store_walk',kind='social',activity='walk',day=c.day,minute=570,npc='poppy'}))
 assert(Store.commit(st,{id='store_after',kind='interaction',day=c.day,minute=639,npc='sebastian'}))
-assert(Store.commit(st,assert(N.completions(st.state,C.clock(1890,10,6,640))[1])))
+assert(Store.commit(st,assert(N.completions(st.state,C.clock(1890,10,4,640))[1])))
 assert(not st.locked)
 assert(#N.completions(s2,later)==0)
 local n=N.new(); local snap={map='m',clock=c,wall=100}
