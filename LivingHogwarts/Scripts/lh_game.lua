@@ -591,6 +591,40 @@ function G.nearby_npcs(s,known,cfg)
   end
   return rows
 end
+-- Resolve the actual live actor again at dispatch; never route to cached coordinates
+-- or claim that a moving NPC will remain at that spot.
+function G.npc_route(map,id)
+  return safe(function()
+    local player=free_player(false)
+    if not player or type(map)~='string' or type(id)~='string' or player:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return false end
+    local ui=FindFirstOf('UIManager')
+    if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false then return false end
+    local managers=FindAllOf('PathNavigationManager') or {}
+    if #managers~=1 or not valid(managers[1]) or managers[1].PathTargetType~=0 then return false end
+    local target
+    for _,npc in ipairs(FindAllOf('Biped_Character') or {}) do
+      if G.npc_id(npc)==id and npc:GetFullName():match(' (%S+)%.PersistentLevel%.')==map then
+        if target then return false end
+        target=npc
+      end
+    end
+    if not valid(target) or target:IsDead()~=false or target:InCombatMode()~=false then return false end
+    local state=target:GetCharacterStateInfo()
+    if not valid(state) or state:IsAsleep()~=false then return false end
+    local a,b=pos(player),pos(target)
+    local d=(a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2
+    if not (d>=300^2 and d<=10000^2) then return false end
+    local population=FindAllOf('PopulationManager') or {}
+    if #population~=1 or not valid(population[1]) then return false end
+    local se=population[1]:GetScheduledEntityFromActor(target,false)
+    if not valid(se) or se:IsEnabled()~=true or se:CurrentlyInFlesh()~=true or not valid(se:GetFlesh()) or se:GetFlesh():GetFullName()~=target:GetFullName() then return false end
+    if se:IsInPlayerInteraction()~=false or se:IsInTransit()~=false or se:IsWaitingForStation()~=false then return false end
+    local mgr=managers[1]
+    if mgr.PathTargetType~=0 then return false end
+    mgr:SetStaticPathTarget(target:K2_GetActorLocation())
+    return mgr.PathTargetType==1
+  end)==true
+end
 function G.greet_npc(id)
   return safe(function()
     local player=free_player(true)
