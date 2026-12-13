@@ -14,6 +14,7 @@ local NPCActivities=require('lh_npc_activities')
 local Lumos=require('lh_lumos')
 local RepairJobs=require('lh_repair_jobs')
 local BroomCourse=require('lh_broom_course')
+local Travel=require('lh_travel')
 local function clamp(n,a,b) return math.max(a,math.min(b,n)) end
 local function validid(s) return type(s)=='string' and #s<=100 and s:match('^[%w_:%-%.]+$')~=nil end
 local function integer(x) return type(x)=='number' and x==math.floor(x) and math.abs(x)<1000000000 end
@@ -42,7 +43,7 @@ local subjects={} for _,day in pairs(M.lessons) do for _,l in ipairs(day) do sub
 local activities={study={2,1},meal={1,1},walk={2,2},adventure={4,3},help={5,2},conflict={-6,-3},relax={2,1}}
 function M.new(house)
   assert(houses[house],'invalid house')
-  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},assignment_advanced={},repairs={},repair_daily={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},dialogue_events={},dialogue_effects={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},field_counts={},field_visits={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},classwork={},class_grades={},projects={},project_completions={},mastery={},wages={},wage_daily={},npc_routines={},routine_daily={},bed_sleeps={},broom_courses={},broom_records={},supervised={},npc_tasks={},lumos_days={},lumos_total=0,repair_jobs={},academy=Terms.new()}
+  return {house=house,points={gryffindor=0,slytherin=0,ravenclaw=0,hufflepuff=0},xp={},attendance={},relationships={},letters={},seen={},clock=nil,notifications={},meals=0,spells={},presence={},explored={},encounters={},practice={},reputation={},assignments={},assignment_progress={},assignment_advanced={},repairs={},repair_daily={},interactions={},successful={},dark_casts=0,crafts={},career={},career_daily={},trade={},trade_count=0,trade_daily={},trade_daily_count={},expenses={},expense_daily={},routine={},dialogue={},dialogue_events={},dialogue_effects={},beast_care={},qualifications={},meal_periods={},food_used={},food_daily={},flight={metres=0,seconds=0,segments=0},landmarks={},field_trip=nil,field_daily={},field_counts={},field_visits={},purchases={},foraged={},sold_items={},contracts={},meetings={},constellations={},home_waits={},world_events={},station_days={},classwork={},class_grades={},projects={},project_completions={},mastery={},wages={},wage_daily={},npc_routines={},routine_daily={},bed_sleeps={},broom_courses={},broom_records={},journey_daily={},journeys={},journey_totals={foot={count=0,metres=0,seconds=0},broom={count=0,metres=0,seconds=0}},supervised={},npc_tasks={},lumos_days={},lumos_total=0,repair_jobs={},academy=Terms.new()}
 end
 function M.active(c,s)
   if s and s.academy and s.academy.completed then return nil end
@@ -313,6 +314,8 @@ function M.apply(s,e)
       r.count=r.count+1; r.best=math.min(r.best,e.score); r.last=e.score; s.broom_records[record_key]=r
     end
     s.career.flight=(s.career.flight or 0)+3
+  elseif e.kind=='journey' then
+    local ok,err=Travel.apply(s,e); if not ok then return false,err end
   elseif e.kind=='world_seen' then
     if not validid(e.reason) then return false,'invalid world event' end
     local k=e.day..':'..e.reason
@@ -322,7 +325,7 @@ function M.apply(s,e)
     local ok,err=NPCActivities.apply(s,e); if not ok then return false,err end
   elseif e.kind=='npc_routine' then
     local ok,err=Routines.apply(s,e); if not ok then return false,err end
-  elseif e.kind=='meet_plan' or e.kind=='meet_plan_routine' or e.kind=='meet_done' then
+  elseif e.kind=='meet_plan' or e.kind=='meet_plan_routine' or e.kind=='meet_plan_window' or e.kind=='meet_done' then
     local ok,err=NPC.apply(s,e); if not ok then return false,err end
     if e.kind=='meet_done' then
       local r=s.relationships[e.npc]

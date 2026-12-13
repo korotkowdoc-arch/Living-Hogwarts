@@ -11,6 +11,7 @@ local Bonds=require('lh_bonds')
 local Classwork=require('lh_classwork')
 local Projects=require('lh_projects')
 local Mastery=require('lh_mastery')
+local Travel=require('lh_travel')
 local Wages=require('lh_wages')
 local Routines=require('lh_routines')
 local Lumos=require('lh_lumos')
@@ -59,6 +60,8 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   mastery[#mastery+1]=cfg.experimental_magic_mastery and 'Экспериментальный нативный коэффициент включён (не в дуэлях).' or 'Нативное влияние на перезарядку отключено.'
   if cfg.experimental_individual_cooldowns then mastery[#mastery+1]=cfg.experimental_magic_mastery and 'Индивидуальные эффекты блокируются общим коэффициентом.' or 'Индивидуальные эффекты: только настроенные игровые чары, один подтверждённый результат на применение.' end
   mastery[#mastery+1]='Люмос: '..s.lumos_total..' дней практики | ранг '..Lumos.rank(s)..'/3'..(cfg.experimental_lumos_radius and ' | экспериментальный радиус света +'..(10*Lumos.rank(s))..'%' or '')
+  local rr,rd,rt=Mastery.repair_rank(s)
+  mastery[#mastery+1]='Репаро: '..rr..'/3 | восстановлений '..rt..' | дней практики '..rd..' (без изменения нативной силы)'
   pages[#pages+1]=page('Мастерство заклинаний',mastery)
   if cfg.school_assessments then
     local assessment=Classwork.lines(s,c,subjects)
@@ -109,6 +112,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
     work[#work+1]=r and ('Учебные полёты: '..r.count..'/3, лучшее время '..r.best..' сек.') or 'Учебные полёты: F4 на метле — маршрут из трёх реальных ориентиров; повторное F4 отменяет.'
   end
   pages[#pages+1]=page('Профессии и исследования',work)
+  if cfg.observe_journeys then pages[#pages+1]=page('Путевой журнал',Travel.lines(s)) end
   if cfg.broom_courses then
     local races={'F4 на метле в пределах 25 м от доступного ориентира: повторяемый маршрут на время. Вдали от старта — обычная тренировка.'}
     local rows={}; for _,r in pairs(s.broom_records) do rows[#rows+1]=r end

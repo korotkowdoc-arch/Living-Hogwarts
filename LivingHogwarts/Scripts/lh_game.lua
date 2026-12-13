@@ -83,7 +83,7 @@ function G.snapshot(c,cfg)
       if np then s.npcs[id]=np end
     end
   end
-  if cfg.observe_life or cfg.field_trips or cfg.shared_practice or cfg.observe_stations or cfg.npc_life then
+  if cfg.observe_life or cfg.field_trips or cfg.shared_practice or cfg.observe_stations or cfg.npc_life or cfg.observe_journeys then
     s.combat=safe(function() return p:InCombatMode() end)
     s.asleep=safe(function()
       local state=p:GetCharacterStateInfo()
@@ -746,6 +746,19 @@ function G.course_snapshot(snap)
     if p:IsDead()~=false or p:InCombatMode()~=false then return nil end
     local rotation=ctl.pawn:K2_GetActorRotation()
     snap.yaw=rotation.Yaw
+    return snap
+  end)
+end
+function G.travel_snapshot(snap)
+  return safe(function()
+    if not snap then return nil end
+    if snap.travel=='broom' then return G.course_snapshot(snap) end
+    if snap.travel~='foot' or snap.onfoot~=true then return nil end
+    local p=free_player(false)
+    if not p or p:GetFullName()~=snap.actor then return nil end
+    local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics')
+    local ui=FindFirstOf('UIManager')
+    if not valid(gs) or gs:IsGamePaused(p)~=false or not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false then return nil end
     return snap
   end)
 end

@@ -172,6 +172,20 @@ function N.next_activity(activity)
   for i,v in ipairs(N.activities) do if v==activity then return N.activities[i%#N.activities+1] end end
   return 'any'
 end
+-- Avoid simultaneous player meetings. Preserve the replay semantics of old events.
+local function free_window(state,c,start,duration)
+  local last=math.min(1439-duration,c.minute+240)
+  while start<=last do
+    local after=start
+    for _,t in pairs(state.meetings or {}) do
+      if t.day==c.day and t.status=='planned' and start<t.finish+10 and start+duration+10>t.start then
+        after=math.max(after,t.finish+10)
+      end
+    end
+    if after==start then return start end
+    start=after
+  end
+end
 function N.plan(state,c,npc,activity,learn)
   activity=activity or 'any'
   if not N.activity_labels[activity] then return nil end
@@ -182,19 +196,29 @@ function N.plan(state,c,npc,activity,learn)
   if start+duration>=1440 then return nil end
   local key=c.day..':'..npc
   if state.meetings[key] then return nil end
+  local available=free_window(state,c,start,duration)
+  if not available then return nil end
+  if available~=start then
+    return {id='meet_plan:'..key,kind='meet_plan_window',day=c.day,minute=c.minute,npc=npc,score=available,amount=available+duration,activity=activity,reason=learned and learned.station or 'fallback'}
+  end
   return {id='meet_plan:'..key,kind=learned and 'meet_plan_routine' or 'meet_plan',day=c.day,minute=c.minute,npc=npc,score=start,amount=start+duration,activity=activity,reason=learned and learned.station or nil}
 end
 function N.apply(state,e)
   if not id(e.npc) then return false,'invalid meeting npc' end
   local key=e.day..':'..e.npc
-  if e.kind=='meet_plan' or e.kind=='meet_plan_routine' then
+  if e.kind=='meet_plan' or e.kind=='meet_plan_routine' or e.kind=='meet_plan_window' then
     local duration=e.activity=='outing' and 180 or 60
     if not N.activity_labels[e.activity or 'any'] or not state.relationships[e.npc] or state.meetings[key] or type(e.minute)~='number' or e.minute~=math.floor(e.minute) or e.minute<0 or e.minute>=1440 then return false,'invalid meeting plan' end
     local expected=e.minute+15; local learned
-    if e.kind=='meet_plan_routine' then
+    if e.kind=='meet_plan_routine' or e.kind=='meet_plan_window' and e.reason~='fallback' then
       learned=Routines.recommend(state,{day=e.day,minute=e.minute},e.npc,e.activity or 'any')
       if not learned or learned.station~=e.reason then return false,'missing routine evidence' end
       expected=learned.start
+    end
+    if e.kind=='meet_plan_window' then
+      local available=free_window(state,{day=e.day,minute=e.minute},expected,duration)
+      if not available or available==expected then return false,'missing schedule conflict' end
+      expected=available
     end
     if e.score~=expected or e.amount~=expected+duration or e.amount>=1440 then return false,'invalid meeting time' end
     state.meetings[key]={npc=e.npc,day=e.day,start=e.score,finish=e.amount,status='planned',activity=e.activity or 'any',learned=learned and learned.days or nil}

@@ -24,6 +24,8 @@ local Flight=require('lh_flight')
 local Telemetry=require('lh_telemetry')
 local telemetry=C.dual_sense_telemetry and Telemetry.new(C.flight_telemetry_path) or nil
 local flight=Flight.new()
+local Travel=require('lh_travel')
+local journey=Travel.new()
 local Field=require('lh_field')
 local field=Field.new()
 local Guide=require('lh_guide')
@@ -119,7 +121,7 @@ local function reset_session(reason)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
   identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
-  Observe.reset(observer); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
+  Observe.reset(observer); Flight.reset(flight); Travel.reset(journey); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached, F11 required' or ''))
 end
 local function commit(e)
@@ -162,7 +164,7 @@ local function commit(e)
     notify('Полёт завершён: '..e.score..' сек. | '..e.amount..' м'..(record and (' | рекорд маршрута '..record.best..' сек.') or '')..' | опыт лётчика +3')
   elseif e.kind=='home_wait' then notify('Ожидание до утра завершено')
   elseif e.kind=='world_seen' then log('Witnessed native event completion: '..e.reason)
-  elseif e.kind=='meet_plan' or e.kind=='meet_plan_routine' then notify('Личный план встречи: '..e.npc..' | '..NPC.activity_labels[e.activity or 'any']..(e.kind=='meet_plan_routine' and ' | время по наблюдениям' or '')..' | дневник Ctrl+F4')
+  elseif e.kind=='meet_plan' or e.kind=='meet_plan_routine' or e.kind=='meet_plan_window' then notify('Личный план встречи: '..e.npc..' | '..NPC.activity_labels[e.activity or 'any']..(e.kind=='meet_plan_routine' and ' | время по наблюдениям' or e.kind=='meet_plan_window' and ' | с учётом других встреч' or '')..' | дневник Ctrl+F4')
   elseif e.kind=='meet_done' then
     local meeting=s.meetings[e.day..':'..e.npc]
     notify((meeting and meeting.activity=='outing' and 'Совместная прогулка и занятие завершены: ' or 'Встреча состоялась: ')..e.npc)
@@ -234,7 +236,7 @@ local function tick()
       if not (identity and current and identity.name==current.name and identity.house==current.house and Flight.same_rider_transition(last_snapshot,snap)) then
         reset_session('ClientRestart without verified broom transition')
       else
-        restart_pending=false; Observe.reset(observer); Life.reset(life); Shared.reset(shared); Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
+        restart_pending=false; Observe.reset(observer); Life.reset(life); Shared.reset(shared); Flight.reset(flight); Travel.reset(journey); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
         log('Verified same-rider broom transition')
       end
     end
@@ -324,6 +326,12 @@ local function tick()
     if C.observe_flight and identity and not suspended then
       local e=Flight.sample(flight,snap,store.count+1); if e then commit(e) end
     else Flight.reset(flight) end
+    if C.observe_journeys and identity and not suspended and not restart_pending and not store.locked and (s.journey_daily[c.day] or 0)<6 then
+      local v=Game.travel_snapshot(snap)
+      local rows=Travel.due(journey,v) and Game.landmarks(v.map) or nil
+      local e=Travel.sample(journey,v,rows,store.count+1)
+      if e and commit(e) then log('Verified journey: '..e.subject..' -> '..e.spell..' | '..e.amount..' m') end
+    else Travel.reset(journey) end
     if C.experimental_npc_activities and identity and not suspended and not restart_pending and store.path and not store.locked then
       local pending_task=npc_activities.pending
       if pending_task then
@@ -694,7 +702,7 @@ key('F11',function()
   if lumos.owned then Lumos.release(lumos,Game.lumos_view(c,true),Game.lumos_radius) end; Lumos.reset(lumos)
   store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
-  last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
+  last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Travel.reset(journey); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')
 end,true)
 local registered={}

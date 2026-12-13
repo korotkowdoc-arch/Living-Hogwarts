@@ -26,6 +26,17 @@ function M.bonus(s)
   for _,t in pairs(s.mastery or {}) do total=total+M.rank(t) end
   return math.min(0.15,total*0.015)
 end
+-- Reparo has its own non-combat proficiency based on actual restored objects.
+-- Kept separate from hit/cooldown mastery to avoid double-counting a cast.
+function M.repair_rank(s)
+  local days,seen,total=0,{},0
+  for k in pairs(s.repair_daily or {}) do
+    local day=k:match('^(%d+):')
+    if day then if not seen[day] then seen[day]=true; days=days+1 end; total=total+1 end
+  end
+  local rank=days>=15 and total>=25 and 3 or days>=7 and total>=12 and 2 or days>=3 and total>=5 and 1 or 0
+  return rank,days,total
+end
 function M.lines(s)
   local out={'Мастерство: подтверждённые эффекты в разные игровые дни. До пяти результатов одного заклинания в день.'}
   local spells={}

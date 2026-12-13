@@ -75,6 +75,7 @@ return {
   school_expeditions=true, -- up to three distinct live destinations per day; no fast travel credit
   auto_expedition_legs=true, -- continue after actual arrival; same participants, no automatic waypoint
   experimental_field_navigation=false, -- explicit key only; never replace existing path
+  observe_journeys=true, -- read-only journeys between actual loaded landmarks, no teleport credit
   observe_flight=true,
   dual_sense_telemetry=false, -- opt-in local file bridge; no output to controller from Lua
   flight_telemetry_path=nil, -- default %TEMP%/LivingHogwarts.flight.tsv
