@@ -51,6 +51,7 @@ local Terms=require('lh_terms')
 local Input=require('lh_input')
 local Zones=require('lh_zones')
 local Classwork=require('lh_classwork')
+local Projects=require('lh_projects')
 local guide_input=Input.new()
 local station_life=StationLife.new()
 local guide_index=0
@@ -115,6 +116,7 @@ local function commit(e)
   elseif e.kind=='expense' then log('Verified purchase debit: '..e.reason..' -'..e.amount)
   elseif e.kind=='purchase' or e.kind=='forage' then log('Verified '..e.kind..': '..e.reason..' x'..e.amount)
   elseif e.kind=='contract_done' then notify('Рабочее задание выполнено: '..Contracts.specs[e.subject].label)
+  elseif e.kind=='project_done' then notify('Проект завершён: '..Projects.specs[e.subject].name..' | репутация Living Hogwarts +5')
   elseif e.kind=='beast_care' then log('Verified creature care: '..e.npc..' '..e.reason)
   elseif e.kind=='qualification' then notify('Получена квалификация Living Hogwarts: '..e.subject..' '..e.amount..'/3')
   elseif e.kind=='routine' then log('Observed rest interval')
@@ -220,6 +222,9 @@ local function tick()
     end
     if C.daily_contracts and identity and not suspended then
       for _,e in ipairs(Contracts.completions(s,c)) do commit(e) end
+    end
+    if C.weekly_projects and identity and not suspended then
+      for _,e in ipairs(Projects.completions(s,c)) do commit(e) end
     end
     if C.practical_assignments and identity then
       local e=Magic.assignment(c,Core.active(c,s)); if e and not s.seen[e.id] then commit(e) end
@@ -342,13 +347,15 @@ if C.npc_life then
     end,false)
   end
 end
-if C.daily_contracts then
+if C.daily_contracts or C.weekly_projects then
   key('F1',function()
     local c=clock(); local current=Game.identity()
     if not c or not identity or not current or suspended or restart_pending or current.name~=identity.name or current.house~=identity.house then return end
-    local n=0; for _,e in ipairs(Contracts.offers(s,c,C)) do if commit(e) then n=n+1 end end
-    if n>0 then notify('Рабочие задания дня: '..n..' | Дневник Ctrl+F4')
-    else for _,line in ipairs(Contracts.status(s,c)) do log(line) end; notify('Рабочие задания дня — в дневнике Ctrl+F4') end
+    local n,p=0,0
+    if C.daily_contracts then for _,e in ipairs(Contracts.offers(s,c,C)) do if commit(e) then n=n+1 end end end
+    if C.weekly_projects then for _,e in ipairs(Projects.offers(s,c,C)) do if commit(e) then p=p+1 end end end
+    if n+p>0 then notify('Новые задания: '..n..' | Проекты на неделю: '..p..' | Дневник Ctrl+F4')
+    else notify('Текущие задания и проекты — в дневнике Ctrl+F4') end
   end,true)
 end
 local function open_guide()
