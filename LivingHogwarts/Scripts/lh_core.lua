@@ -125,7 +125,7 @@ function M.apply(s,e)
     local lesson=M.active({weekday=(e.day+3)%7,minute=e.minute},s)
     local ok,err=Classwork.apply(s,e,lesson); if not ok then return false,err end
   elseif e.kind=='supervised' then
-    if not bounded(e.minute,0,1439) then return false,'invalid supervised time' end
+    if not subjects[e.subject] or not bounded(e.minute,0,1439) then return false,'invalid supervised subject or time' end
     local lesson=M.active({weekday=(e.day+3)%7,minute=e.minute},s)
     local ok,err=Teacher.apply(s,e,lesson); if not ok then return false,err end
   elseif e.kind=='explore' then
