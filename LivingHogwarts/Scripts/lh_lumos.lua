@@ -35,9 +35,9 @@ function L.release(l,v,write)
 end
 function L.effect(l,s,v,enabled,write)
   if l.owned then
-    if not match(l.owned.view,v) then l.owned=nil
+    if not match(l.owned.view,v) then l.blocked=l.owned.view.ember; l.owned=nil
     elseif not close(v.radius,l.owned.applied) then l.blocked=v.ember; l.owned=nil
-    elseif not enabled or v.active~=true then L.release(l,v,write); return
+    elseif not enabled or v.active~=true then local ember=v.ember; local base=l.owned.base; local after=L.release(l,v,write); if not close(after,base) then l.blocked=ember end; return
     else return end
   end
   if not enabled or not good(v) or not light(v) or l.blocked==v.ember or L.rank(s)==0 then return end
