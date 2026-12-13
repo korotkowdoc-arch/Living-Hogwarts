@@ -1091,7 +1091,98 @@ function G.station_context(p,s)
 end
 -- Observe a naturally occupied station during a specific player-planned meeting.
 -- No follower assignment, teleport, schedule edits or assumption of consent.
-function G.station_meeting(s,id)
+-- Shared classification uses the same native prop IDs as station_context.
+local function activity_station_kind(sc)
+  local kinds={[4]='library',[5]='library',[54]='library',[60]='library',[23]='dining',[24]='dining',[25]='dining',[18]='dining',[61]='dining',[62]='dining',[1]='lounge',[2]='lounge',[7]='lounge',[8]='lounge',[11]='lounge',[12]='lounge',[13]='lounge',[14]='lounge',[19]='lounge',[20]='lounge',[26]='lounge',[31]='lounge',[44]='lounge',[45]='lounge'}
+  return kinds[sc:GetPropType()]
+end
+local function activity_student(id,map)
+  local actor
+  for _,o in ipairs(FindAllOf('Biped_Character') or {}) do
+    if G.npc_id(o)==id and o:GetFullName():match(' (%S+)%.PersistentLevel%.')==map then
+      if actor then return nil end; actor=o
+    end
+  end
+  if not valid(actor) or actor:IsDead()~=false or actor:InCombatMode()~=false then return nil end
+  local st=actor:GetCharacterStateInfo()
+  if not valid(st) or st:IsAsleep()~=false then return nil end
+  local pm=FindAllOf('PopulationManager') or {}
+  if #pm~=1 or not valid(pm[1]) then return nil end
+  local se=pm[1]:GetScheduledEntityFromActor(actor,false)
+  if not valid(se) or se:IsStudent()~=true or se:IsHobo()~=false or se:IsGhost()~=false or se:IsEnabled()~=true or se:CurrentlyInFlesh()~=true or not valid(se:GetFlesh()) or se:GetFlesh():GetFullName()~=actor:GetFullName() then return nil end
+  return actor,se
+end
+function G.npc_activity_view(id,map)
+  return safe(function()
+    local o,se=activity_student(id,map)
+    if not valid(o) or not valid(se) then return nil end
+    local sc=current_station(o)
+    if not valid(sc) then sc=current_station(se) end
+    return {actor=o:GetFullName(),entity=se:GetFullName(),map=map,key=valid(sc) and sc:GetFullName() or false,transit=se:IsInTransit(),waiting=se:IsWaitingForStation()}
+  end)
+end
+local function activity_prepare(s,e)
+  if not s or not e or s.travel~='foot' or s.combat~=false or s.asleep~=false then return nil end
+  local p=G.player(); local ctl=G.controlled()
+  if not valid(p) or not ctl or ctl.travel~='foot' or p:GetFullName()~=s.actor or p:IsDead()~=false or p:InCombatMode()~=false then return nil end
+  local ui=FindFirstOf('UIManager'); local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics')
+  if not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or not valid(gs) or gs:IsGamePaused(p)~=false then return nil end
+  local st=p:GetCharacterStateInfo(); local cc=p.ConversationComponent
+  if not valid(st) or st:IsAsleep()~=false or st:IsDueling()~=false or not valid(cc) then return nil end
+  local conv=cc:GetCurrentConversation()
+  if valid(conv) and valid(conv.CurrentConversation) then return nil end
+  local comp=G.companion_context(nil,false)
+  if not comp or comp.forced~=false or comp.any~=false or comp.disabled~=false then return nil end
+  local player_sc=current_station(p)
+  if e.player_station then
+    if not valid(player_sc) or player_sc:GetFullName()~=e.player_station or not s.station or s.station.key~=e.player_station then return nil end
+  elseif not free_player(false) or valid(player_sc) then return nil end
+  local o,se=activity_student(e.npc,s.map)
+  if not valid(o) or not valid(se) or se:IsInPlayerInteraction()~=false or se:IsInTransit()~=false or se:IsWaitingForStation()~=false then return nil end
+  if valid(current_station(o)) or valid(current_station(se)) or valid(se:GetActiveStation()) then return nil end
+  local out={}; se:GetMinutesToUpcomingActivity(out,out)
+  if out.ActivityIsValid~=true or type(out.MinutesToUpcomingActivity)~='number' or out.MinutesToUpcomingActivity<60 then return nil end
+  local target
+  for _,station in ipairs(FindAllOf('Station') or {}) do
+    if valid(station) and station:GetFullName()==e.station and station:GetFullName():match(' (%S+)%.PersistentLevel%.')==s.map then
+      if target then return nil end; target=station
+    end
+  end
+  if not valid(target) then return nil end
+  local sc=target:GetStationComponent()
+  local kinds={study='library',meal='dining',relax='lounge'}
+  if not valid(sc) or sc:IsStationActive()~=true or sc:IsABed()~=false or activity_station_kind(sc)~=kinds[e.activity] or e.connection<0 or e.connection>=sc:GetNumConnections() then return nil end
+  if valid(player_sc) and player_sc:GetFullName()==sc:GetFullName() then return nil end
+  local users={}; sc:GetStationUsers(users)
+  local list=users.outStationUsers
+  -- UE4SS versions differ in TArray out parameters: unknown is not vacant.
+  if type(list)~='table' and type(list)~='userdata' then return nil end
+  local count=0
+  if type(list)=='table' then for _ in pairs(list) do count=count+1 end
+  else list:ForEach(function() count=count+1 end) end
+  if count~=0 then return nil end
+  local tr=sc:GetConnectionStartTransform(e.connection); local at=tr.Translation
+  local a,b=pos(p),pos(o)
+  local function d(v) return (v.x-at.X)^2+(v.y-at.Y)^2+(v.z-at.Z)^2 end
+  if d(a)>(e.player_station and 350^2 or 3000^2) or d(b)>2500^2 or (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2>3000^2 then return nil end
+  local enums=StaticFindObject('/Script/Phoenix.Default__SocialEnumsBlueprintLibrary')
+  if not valid(enums) then return nil end
+  local action=enums:GetSocialActionTypeNameFromID(e.action)
+  if not G.item_id(action) then return nil end
+  return {actor=o:GetFullName(),entity=se:GetFullName(),key=sc:GetFullName(),map=s.map},se,target,action
+end
+function G.npc_activity_preflight(s,e)
+  return safe(function() local v=activity_prepare(s,e); return v end)
+end
+function G.npc_activity_dispatch(s,e,expected)
+  return safe(function()
+    local v,se,target,action=activity_prepare(s,e)
+    if not v or not expected or v.actor~=expected.actor or v.entity~=expected.entity or v.key~=expected.key or v.map~=expected.map then return false end
+    -- No scheduling override or task removal; native finite-duration request.
+    return se:PerformTask_MoveToStation(target,action,true,e.speed,e.connection,e.duration)==true
+  end)==true
+end
+function G.station_meeting(s,id,expected_station)
   return safe(function()
     if not s or not s.station or not id or s.station.partner or s.travel~='foot' or s.combat~=false or s.asleep~=false then return nil end
     local p=G.player()
@@ -1123,7 +1214,7 @@ function G.station_meeting(s,id)
     end
     if not valid(other) then return nil end
     local other_owner=other:GetOwner()
-    if not valid(other_owner) or other_owner:GetFullName()~=owner:GetFullName() then return nil end
+    if not valid(other_owner) or (other_owner:GetFullName()~=owner:GetFullName() and (not expected_station or other:GetFullName()~=expected_station)) then return nil end
     local kinds={[4]='library',[5]='library',[54]='library',[60]='library',[23]='dining',[24]='dining',[25]='dining',[18]='dining',[61]='dining',[62]='dining',[1]='lounge',[2]='lounge',[7]='lounge',[8]='lounge',[11]='lounge',[12]='lounge',[13]='lounge',[14]='lounge',[19]='lounge',[20]='lounge',[26]='lounge',[31]='lounge',[44]='lounge',[45]='lounge'}
     if kinds[other:GetPropType()]~=s.station.kind then return nil end
     return {id=id,key=other:GetFullName()}
