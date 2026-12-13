@@ -14,6 +14,7 @@ return {
   observe_trade=true,
   observe_inventory=true, -- actual count deltas; purchases/foraging, never changes inventory
   daily_contracts=true,
+  weekly_projects=true, -- seven-day goals across actual school, trade, travel and social events
   academic_programme=true,
   npc_life=true,
   observe_npc_routines=true, -- nearby known NPC station history, read-only, session-only
