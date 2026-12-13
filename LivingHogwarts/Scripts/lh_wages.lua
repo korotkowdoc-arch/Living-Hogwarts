@@ -46,10 +46,11 @@ function P.apply(s,e)
   else return false,'unknown wage event' end
   return true
 end
-function P.claim(s,c,view,persist,dispatch,now)
+function P.claim(s,c,view,persist,dispatch,now,preflight)
   if not view then return false,'Кошелёк недоступен или действие сейчас небезопасно' end
   local intent=P.next(s,c,view.count)
   if not intent then return false,'Нет доступной выплаты за последние семь дней' end
+  if preflight and preflight(view,intent.amount)~=true then return false,'Нативная проверка кошелька отклонила выплату; повтор возможен после исправления' end
   if persist(intent)~=true then return false,'Выплата не записана, деньги не изменены' end
   local ok,after=pcall(dispatch,view,intent.amount)
   local current=now()
