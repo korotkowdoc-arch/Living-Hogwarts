@@ -53,6 +53,7 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   pages[#pages+1]=page('Учёба и мастерство',lesson)
   local mastery=Mastery.lines(s)
   mastery[#mastery+1]=cfg.experimental_magic_mastery and 'Экспериментальный нативный коэффициент включён (не в дуэлях).' or 'Нативное влияние на перезарядку отключено.'
+  if cfg.experimental_individual_cooldowns then mastery[#mastery+1]=cfg.experimental_magic_mastery and 'Индивидуальные эффекты блокируются общим коэффициентом.' or 'Индивидуальные эффекты: только настроенные игровые чары, один подтверждённый результат на применение.' end
   pages[#pages+1]=page('Мастерство заклинаний',mastery)
   if cfg.school_assessments then pages[#pages+1]=page('Зачёты и оценки',Classwork.lines(s,c,subjects)) end
   if cfg.academic_programme then pages[#pages+1]=page('Учебная программа',Terms.lines(s,c)) end
