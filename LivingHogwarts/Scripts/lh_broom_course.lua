@@ -5,7 +5,7 @@ local function num(n) return type(n)=='number' and n==n and math.abs(n)<10000000
 local function pos(p) return p and num(p.x) and num(p.y) and num(p.z) end
 local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2)/100 end
 local function good(v)
-  return v and v.clock and num(v.clock.stamp) and num(v.wall) and v.travel=='broom' and v.flight and v.flight.force_landing==false and type(v.flight.actor)=='string' and type(v.actor)=='string' and type(v.map)=='string' and pos(v.pos)
+  return v and v.clock and num(v.clock.stamp) and type(v.wall)=='number' and v.wall==v.wall and v.wall>=0 and v.wall<10000000000 and v.travel=='broom' and v.flight and v.flight.force_landing==false and type(v.flight.actor)=='string' and type(v.actor)=='string' and type(v.map)=='string' and pos(v.pos)
 end
 local function target(v,map)
   return v and type(v.id)=='string' and #v.id<=60 and v.id:match('^[%w_:%-%.]+$') and v.map==map and v.available==true and pos(v.pos)
