@@ -539,6 +539,17 @@ function G.wage_view(cfg)
     return v
   end)
 end
+function G.wage_preflight(cfg,expected,amount)
+  return safe(function()
+    if not expected or type(amount)~='number' or amount~=math.floor(amount) or amount<1 or amount>150 then return false end
+    local v=G.wage_view(cfg); local p=G.player()
+    if not v or not valid(p) or p:GetFullName()~=v.actor or v.actor~=expected.actor or v.profile~=expected.profile or v.key~=expected.key or v.count~=expected.count or v.reason~=expected.reason then return false end
+    local lib=StaticFindObject('/Script/Phoenix.Default__InventoryManagerInterface')
+    if not valid(lib) then return false end
+    local c=cfg.currency
+    return lib:CanAddItem(p:GetCharacterID(),FName(c.item),FName(c.holder),FName(c.variation),amount)==amount
+  end)==true
+end
 function G.wage_credit(cfg,expected,amount)
   return safe(function()
     if not expected or type(amount)~='number' or amount~=math.floor(amount) or amount<1 or amount>150 then return nil end
