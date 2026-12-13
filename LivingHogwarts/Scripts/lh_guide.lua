@@ -145,6 +145,12 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   pages[#pages+1]=page('Рабочие задания дня',Contracts.status(s,c))
   pages[#pages+1]=page('Заработок',Wages.lines(s,c,cfg.experimental_native_wages))
   if cfg.npc_life and cfg.persistent_npc_routines then pages[#pages+1]=page('Привычки знакомых',Routines.lines(s,c,cfg.npc_labels)) end
+  if cfg.experimental_npc_activities then
+    local lines={'Физические занятия разрешённых учеников у настроенных станций. Запрос не равен выполнению; подтверждение требует фактического занятия места.'}
+    local rows={}; for k,t in pairs(s.npc_tasks) do if k:match('^'..c.day..':') then rows[#rows+1]=label(cfg,k:match('^%d+:(.+)$'))..': '..t.activity..' | '..(t.status=='observed' and 'занятие места подтверждено' or 'запрос записан') end end
+    table.sort(rows); for i=1,math.min(10,#rows) do lines[#lines+1]=rows[i] end
+    pages[#pages+1]=page('Занятия учеников',lines)
+  end
   if cfg.weekly_projects then pages[#pages+1]=page('Долгосрочные проекты',Projects.lines(s,c,cfg)) end
   if npc_lines then
     if cfg.experimental_npc_navigation then npc_lines[#npc_lines+1]='F8 — путь к текущему месту участника встречи или ближайшего свободного знакомого.' end
