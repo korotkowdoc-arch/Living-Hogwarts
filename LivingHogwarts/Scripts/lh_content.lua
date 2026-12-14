@@ -61,7 +61,7 @@ function P.bindings()
   local commands,conditions={},{}
   for _,q in ipairs(P.quests) do
     commands[#commands+1]={authored=true,linked=true,mission=q.id,step='request',request=q.id..'_request',result=q.id..'_result',kind=q.kind,npc=q.giver,subject=q.subject,activity=q.activity,course=q.course}
-    local c={authored=true,linked=true,mission=q.id,step='work'}
+    local c={authored=true,linked=true,link_kind=q.kind,mission=q.id,step='work'}
     for k,v in pairs(q.outcome) do c[k]=v end
     conditions[#conditions+1]=c
   end

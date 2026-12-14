@@ -62,7 +62,7 @@ function Q.queue_links(q,entries,state,read)
   for _,v in ipairs(entries or {}) do
     if spec(v) and v.linked==true and count[key(v)]==1 then
       local k=key(v); local l=state.quest_links[v.mission:lower()]
-      if l and l.proof and not l.attempted and not q.attempted[k] and not q.pending[k] then
+      if l and (not v.link_kind or l.kind==v.link_kind) and l.proof and not l.attempted and not q.attempted[k] and not q.pending[k] then
         local view=read(v)
         if view and view.active==true and view.step==v.step and view.complete==false then q.pending[k]={spec=v,id=l.proof} end
       end
