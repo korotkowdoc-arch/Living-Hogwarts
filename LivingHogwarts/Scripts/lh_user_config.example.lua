@@ -1,0 +1,39 @@
+-- Copy to lh_user_config.lua and override only what you want to change.
+return {
+  -- developer_shortcuts=true, -- development only, never required for normal play
+  -- profile_path='D:/HogwartsProfiles/student.lh3', -- explicit debug binding (not used by native checkpoints)
+  -- native_checkpoint_dir='D:/HogwartsProfiles/Checkpoints',
+  -- native_save_files={{slot='actual_slot_name',path='D:/actual/save.sav'}}, -- installer discovers existing files
+  -- experimental_native_station_prompts=true,
+  -- native_station_prompts={}, -- exact station permissions/callout/action, verify on installed build
+  -- native_creator_content=true, -- only actual installed authored quest IDs and existing stats
+  -- native_quest_requests={}, -- extra author-owned quest requests
+  -- native_dialogue_actions={}, -- authored native choices, no vanilla choice remapping
+  -- native_conversation_entries={}, -- dedicated NPC + actual authored DB ID and loaded asset
+  -- experimental_native_conversation_entries=true,
+  -- native_quest_conditions={}, -- only author-created lh_ mission IDs, exact condition
+  -- experimental_native_quest_conditions=true,
+  -- native_broom_courses={}, -- author-defined actual landmark IDs
+  -- experimental_companion_actions=true,
+  -- experimental_conversation_actions=true,
+  -- experimental_meal_actions=true,
+  -- experimental_field_navigation=true,
+  -- dual_sense_telemetry=true,
+  -- observe_journeys=false, -- disable passive physical journey journal
+  -- gamepad_guide={enabled=true,keys={'Gamepad_LeftThumbstick','Gamepad_RightThumbstick'},hold=1.0},
+  -- experimental_npc_greetings=true,
+  -- greeting_npcs={},
+  -- currency={item='verified item',holder='verified holder',variation='verified variation'},
+  -- food_items={}, preferred_food='verified_food_id', experimental_food_use=true,
+  -- experimental_furniture=true,
+  -- experimental_auto_furniture=true,
+  -- player_station_actions={study=verified_id,meal=verified_id}, -- replace with verified native numeric IDs
+  -- experimental_npc_auto_leisure=true,
+  -- npc_leisure_windows={{720,840,'meal'},{900,1020,'study'},{1080,1320,'relax'}},
+  -- experimental_lumos_radius=true, lumos_manual_mode=true,
+  -- furniture_actions={['exact Station full name']={kind='seat',action=146}},
+  -- experimental_home_wait=true,
+  -- experimental_dialogue_assets=true,
+  -- dialogue_assets={},
+  -- school={zones={}},
+}

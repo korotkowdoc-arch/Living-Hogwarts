@@ -1,0 +1,12 @@
+name: Lua regression (manual only)
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y lua5.4
+      - run: |
+          find LivingHogwarts tests -name '*.lua' -print0 | xargs -0 -n1 luac5.4 -p
+          for test in tests/test_*.lua; do lua5.4 "$test"; done
