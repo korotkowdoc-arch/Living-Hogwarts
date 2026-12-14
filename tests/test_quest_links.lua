@@ -16,6 +16,8 @@ s.field_trip.started=source.id; finish('right','bridge'); assert(s.quest_links.l
 local spec={authored=true,linked=true,mission='lh_expedition',step='work',kind='field_done'}
 local q=Q.new()
 local function read() return {active=true,step='work',complete=false} end
+Q.observe(q,{spec},c,0,function() error('uninstalled linked content must be inert') end)
+L.track(s,{id='legacy',kind='field_done',day=100})
 Q.queue_links(q,{spec},s,read)
 local calls=0
 local function before(v) return L.apply(s,assert(L.dispatch(s,{day=100,minute=501},v))) end

@@ -1243,12 +1243,12 @@ local function native_request_stats(entry)
 end
 function G.native_quest_request_view(entry)
   return safe(function()
-    local v=G.native_quest_view(entry)
-    if not v or v.active~=true or v.complete~=false or v.step~=entry.step then return nil end
     local mgr,req,res=native_request_stats(entry)
     if not mgr then return nil end
     local a,b=mgr:ReadStat(req),mgr:ReadStat(res)
-    if type(a)~='number' or type(b)~='number' then return nil end
+    if a~=1 or (b~=0 and b~=3) then return nil end
+    local v=G.native_quest_view(entry)
+    if not v or v.active~=true or v.complete~=false or v.step~=entry.step then return nil end
     v.request=a; v.result=b
     return v
   end)

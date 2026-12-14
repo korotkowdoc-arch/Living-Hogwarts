@@ -24,9 +24,12 @@ function Q.observe(q,entries,c,wall,read)
       local k=key(v)
       if not found[k] then
         found[k]=true
-        local view=read(v)
-        if view and view.active==true and view.step==v.step and view.complete==false then q.active[k]={spec=v,day=c.day,minute=c.minute}
-        else q.active[k]=nil; q.pending[k]=nil end
+        -- Linked content is queried only after an exact accepted activity has proof.
+        if v.linked~=true then
+          local view=read(v)
+          if view and view.active==true and view.step==v.step and view.complete==false then q.active[k]={spec=v,day=c.day,minute=c.minute}
+          else q.active[k]=nil; q.pending[k]=nil end
+        else q.active[k]=nil end
       else q.active[k]=nil; q.pending[k]=nil; q.attempted[k]=true end
     end
   end

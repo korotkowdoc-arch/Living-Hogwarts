@@ -74,7 +74,7 @@ function L.apply(s,e)
   return true
 end
 local function matches(s,l,e)
-  if l.proof or e.day<l.day or e.day==l.day and e.minute<l.minute then return false end
+  if l.proof or type(e.day)~='number' or not minute(e.minute) or e.day<l.day or e.day==l.day and e.minute<l.minute then return false end
   if l.kind=='project_offer' then return e.kind=='project_done' and e.day<=l.finish and e.subject==l.subject and e.reason==l.source end
   if e.day~=l.day then return false end
   if l.kind=='repair_offer' then return (e.kind=='repair_job_done' or e.kind=='repair_recovered' and e.amount==1) and e.reason==l.target and e.activity==l.map
