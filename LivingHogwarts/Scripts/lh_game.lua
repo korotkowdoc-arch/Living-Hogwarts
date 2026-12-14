@@ -666,6 +666,70 @@ function G.use_food(cfg)
     return lib:UseItemByName(character,item,variation)==true
   end)==true
 end
+-- Player-owned utility spell evidence, not synthetic reveal or invisibility.
+local function utility_player()
+  local ctl=G.controlled()
+  if not ctl or ctl.travel~='foot' or not valid(ctl.player) then return nil end
+  local p=ctl.player; local st=p:GetCharacterStateInfo()
+  local ui=FindFirstOf('UIManager'); local gs=StaticFindObject('/Script/Engine.Default__GameplayStatics')
+  if p:IsDead()~=false or p:InCombatMode()~=false or not valid(st) or st:IsAsleep()~=false or st:IsDueling()~=false or not valid(ui) or ui:IsAsyncScreenLoadInProgress()~=false or not valid(gs) or gs:IsGamePaused(p)~=false then return nil end
+  local cc=p.ConversationComponent
+  if not valid(cc) then return nil end
+  local cur=cc:GetCurrentConversation()
+  if valid(cur) and valid(cur.CurrentConversation) then return nil end
+  return p,ctl
+end
+function G.revelio_view(obj,c)
+  return safe(function()
+    if not c then return nil end
+    local p=G.player()
+    if not valid(p) then return nil end
+    local cls=StaticFindObject('/Script/Phoenix.RevelioSpellTool')
+    if not valid(cls) then return nil end
+    local tool=nil
+    if obj~=nil then
+      if not valid(obj) or not obj:IsA(cls) or G.item_id(G.spell(obj))~='revelio' then return nil end
+      tool=obj
+    else
+      for _,o in ipairs(FindAllOf('RevelioSpellTool') or {}) do
+        if valid(o) and o:IsA(cls) and G.item_id(G.spell(o))=='revelio' then
+          if tool then return nil end; tool=o
+        end
+      end
+    end
+    if not valid(tool) then return nil end
+    local name=p:GetFullName(); local map=name:match(' (%S+)%.PersistentLevel%.')
+    if not map or tool:GetFullName():match(' (%S+)%.PersistentLevel%.')~=map then return nil end
+    return {actor=name,map=map,tool=tool:GetFullName(),clock=c,wall=os.time(),outer=tool:GetCurrentOuterRadius(),scale=tool.BaseRangeScale,started=tool:IsStarted_K2(),stopped=tool:IsStopped(),safe=utility_player()~=nil}
+  end)
+end
+function G.revelio_scale(expected,value)
+  return safe(function()
+    if type(value)~='number' or value~=value or value<1 or value>1.3 then return nil end
+    local v=G.revelio_view(nil,G.clock())
+    if not v or not expected or v.actor~=expected.actor or v.map~=expected.map or v.tool~=expected.tool or type(v.scale)~='number' or type(expected.scale)~='number' or math.abs(v.scale-expected.scale)>=0.0001 then return nil end
+    if value>v.scale and (v.safe~=true or v.started~=false or v.stopped~=true) then return nil end
+    local tool
+    for _,o in ipairs(FindAllOf('RevelioSpellTool') or {}) do
+      if valid(o) and o:GetFullName()==v.tool and G.item_id(G.spell(o))=='revelio' then
+        if tool then return nil end; tool=o
+      end
+    end
+    if not valid(tool) or math.abs(tool.BaseRangeScale-expected.scale)>=0.0001 then return nil end
+    tool.BaseRangeScale=value
+    return tool.BaseRangeScale
+  end)
+end
+function G.disillusionment_view(snap)
+  return safe(function()
+    if not snap or snap.travel~='foot' or snap.onfoot~=true then return nil end
+    local p,ctl=utility_player()
+    if not valid(p) or p:GetFullName()~=snap.actor or not valid(ctl.controller) or ctl.controller:IsMoveInputIgnored()~=false then return nil end
+    local cls=StaticFindObject('/Script/Phoenix.Default__DisillusionmentComponent')
+    if not valid(cls) then return nil end
+    return {actor=snap.actor,map=snap.map,clock=snap.clock,wall=snap.wall,pos=snap.pos,safe=true,disillusioned=cls:IsActorDisillusioned(p),cloak=cls:IsActorDisillusionedByCloak(p)}
+  end)
+end
 -- Only a unique player-owned native Lumos tool and its own light component.
 function G.lumos_view(c,want_light)
   return safe(function()

@@ -17,6 +17,7 @@ local Travel=require('lh_travel')
 local Wages=require('lh_wages')
 local Routines=require('lh_routines')
 local Lumos=require('lh_lumos')
+local Utility=require('lh_utility')
 local subjects={{'charms','Заклинания'},{'defence','Защита'},{'transfiguration','Трансфигурация'},{'potions','Зельеварение'},{'herbology','Травология'},{'beasts','Уход за существами'},{'astronomy','Астрономия'}}
 local careers={{'potions','Зельевар'},{'herbology','Травник'},{'beasts','Смотритель существ'},{'trade','Торговец'},{'forage','Сборщик'},{'explorer','Исследователь'},{'flight','Полёты'},{'artificer','Мастер восстановления'}}
 local names={interaction='Взаимодействие',dialogue='Выбор реплики',walk='Прогулка',study='Практика в компании',adventure='Полевое приключение',meal='Трапеза',help='Помощь',conflict='Конфликт',meeting='Запланированная встреча',station_meeting='Совместное время у игровой станции',relax='Совместный отдых',kindness='Доброжелательная реплика',insult='Оскорбление',apology='Извинение',interest='Выражен личный интерес',withdraw='Отказ от личного интереса'}
@@ -61,6 +62,9 @@ function G.pages(s,c,identity,cfg,npc_lines,wallet)
   local mastery=Mastery.lines(s)
   mastery[#mastery+1]=cfg.experimental_magic_mastery and 'Экспериментальный нативный коэффициент включён (не в дуэлях).' or 'Нативное влияние на перезарядку отключено.'
   if cfg.experimental_individual_cooldowns then mastery[#mastery+1]=cfg.experimental_magic_mastery and 'Индивидуальные эффекты блокируются общим коэффициентом.' or 'Индивидуальные эффекты: только настроенные игровые чары, один подтверждённый результат на применение.' end
+  local rr,rd,rt=Utility.rank(s,'revelio'); local sr,sd,st=Utility.rank(s,'disillusionment')
+  mastery[#mastery+1]='Ревелио: '..rt..' подтверждённых волн за '..rd..' дней | ранг '..rr..'/3'..(cfg.experimental_revelio_range and ' | экспериментальная дальность +'..(10*rr)..'%' or '')
+  mastery[#mastery+1]='Дезиллюминационное заклинание: '..sd..' дней скрытных перемещений | ранг '..sr..'/3'
   mastery[#mastery+1]='Люмос: '..s.lumos_total..' дней практики | ранг '..Lumos.rank(s)..'/3'..(cfg.experimental_lumos_radius and ' | экспериментальный радиус света +'..(10*Lumos.rank(s))..'%' or '')
   if cfg.developer_shortcuts and cfg.experimental_lumos_radius and cfg.lumos_manual_mode then mastery[#mastery+1]='Ctrl+L — обычный / усиленный Люмос при активном свете и открытом ранге.' end
   local rr,rd,rt=Mastery.repair_rank(s)

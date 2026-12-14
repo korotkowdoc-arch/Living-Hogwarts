@@ -65,6 +65,8 @@ local RepairJobs=require('lh_repair_jobs')
 local CareJobs=require('lh_care_jobs')
 local Lumos=require('lh_lumos')
 local lumos=Lumos.new()
+local Utility=require('lh_utility')
+local utility=Utility.new()
 local repair=Repair.new()
 local meeting_activity='any'
 local StationLife=require('lh_station_life')
@@ -133,6 +135,8 @@ local function reset_session(reason,streaming)
   if streaming and not suspended then SaveSync.park(saves,store,identity,last_clock,os.time())
   elseif not streaming then SaveSync.drop_park(saves) end
   SaveSync.cancel_save(saves)
+  if utility.owned then Utility.release(utility,Game.revelio_view(nil,clock()),Game.revelio_scale) end
+  Utility.reset(utility)
   if StationPrompt.release(station_prompt,Game.station_prompt_read,Game.station_prompt_write) then StationPrompt.reset(station_prompt)
   elseif station_prompt.owned then station_prompt.retiring=true
   else log('Native station permission no longer matches; no blind overwrite') end
@@ -369,6 +373,15 @@ local function tick()
       if C.observe_lumos and e and commit(e) then notify('Практика Люмос: подтверждённое использование света') end
       Lumos.effect(lumos,s,v,Lumos.enabled(lumos,C) and v and v.safe==true,Game.lumos_radius)
     elseif lumos.owned then Lumos.release(lumos,Game.lumos_view(c,true),Game.lumos_radius); Lumos.reset(lumos) end
+    if utility.pulse or utility.owned then
+      local v=Game.revelio_view(nil,c)
+      local e=Utility.pulse(utility,s,identity and not suspended and not restart_pending and v or nil,false)
+      if C.observe_revelio and e then commit(e) end
+      if utility.owned and (not utility.pulse or not v or v.safe~=true) then Utility.release(utility,v,Game.revelio_scale) end
+    end
+    if C.observe_disillusionment and identity and not suspended and not restart_pending then
+      local e=Utility.sneak(utility,s,Game.disillusionment_view(snap)); if e then commit(e) end
+    else utility.stealth=nil end
     Repair.expire(repair,c,os.time())
     local msg=Core.tick(s,c)
     if msg then notify(msg) end
@@ -906,6 +919,7 @@ key('F11',function()
   if not loaded then log('Profile refused: '..tostring(err)); return end
   release_mastery()
   if lumos.owned then Lumos.release(lumos,Game.lumos_view(c,true),Game.lumos_radius) end; Lumos.reset(lumos); Lumos.reset_mode(lumos)
+  if utility.owned then Utility.release(utility,Game.revelio_view(nil,c),Game.revelio_scale) end; Utility.reset(utility)
   store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); NativeFlow.reset(native_flow); NativeQuests.reset(native_quests); QuestRequests.reset(quest_requests); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Travel.reset(journey); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
@@ -1151,9 +1165,33 @@ local function probes()
         elseif e then activity(e) end
       end)
   end
-  if C.observe_spell_start then
+  if C.observe_spell_start or C.observe_revelio or C.experimental_revelio_range then
     hook('/Script/Phoenix.SpellTool:Start',function(ctx)
-      safe('spell start',function() spell_event('practice',ctx:get()) end)
+      safe('spell start',function()
+        local obj=ctx:get()
+        if identity and not suspended and not restart_pending and (C.observe_revelio or C.experimental_revelio_range) then
+          local v=Game.revelio_view(obj,clock())
+          if v then Utility.begin(utility,s,v,C.experimental_revelio_range,Game.revelio_scale) end
+        end
+        if C.observe_spell_start then spell_event('practice',obj) end
+      end)
+    end,function(ctx)
+      safe('revelio pulse start',function()
+        if not utility.pulse then return end
+        local v=Game.revelio_view(ctx:get(),clock())
+        if not v then return end
+        local e=Utility.pulse(utility,s,v,false); if C.observe_revelio and e then commit(e) end
+      end)
+    end)
+  end
+  if C.observe_revelio or C.experimental_revelio_range then
+    hook('/Script/Phoenix.RevelioSpellTool:BeginRevealFade',function(ctx)
+      safe('revelio fade',function()
+        if not utility.pulse and not utility.owned then return end
+        local v=Game.revelio_view(ctx:get(),clock()); if not v then return end
+        local e=Utility.pulse(utility,s,v,true); if C.observe_revelio and e then commit(e) end
+        if utility.owned then Utility.release(utility,v,Game.revelio_scale) end
+      end)
     end)
   end
   if C.observe_spell_effect then

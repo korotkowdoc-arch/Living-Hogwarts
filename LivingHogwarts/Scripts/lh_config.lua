@@ -19,6 +19,9 @@ return {
   experimental_magic_mastery=false, -- native combat-only cooldown coefficient, max +15%; separate test save
   experimental_individual_cooldowns=false, -- mutually exclusive with global mastery modifier
   individual_cooldowns={}, -- spell ID -> {raw=exact SpellType, cooldown_name=verified FName, seconds_per_rank=signed adjustment, improvement='increase'|'decrease'}
+  observe_revelio=true, -- actual native reveal radius, not cast attempt
+  observe_disillusionment=true, -- continuous real non-cloak stealth movement
+  experimental_revelio_range=false, -- opt-in owned BaseRangeScale per pulse; +10/20/30% by rank, game verification needed
   observe_lumos=true, -- actual player-owned active Lumos, no hit needed
   experimental_lumos_radius=false, -- local radius +10/20/30% by utility mastery, separate test save
   lumos_manual_mode=false, -- developer-only manual comparison; normal gameplay uses ordinary Lumos
