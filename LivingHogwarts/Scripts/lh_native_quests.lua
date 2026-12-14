@@ -44,7 +44,7 @@ function Q.prove_live(q,entries,e,read)
     if spec(v) then local k=key(v); found[k]=(found[k] or 0)+1 end
   end
   for _,v in ipairs(entries or {}) do
-    if spec(v) and found[key(v)]==1 and match(v,e) then
+    if spec(v) and v.linked~=true and found[key(v)]==1 and match(v,e) then
       local k=key(v)
       if not q.attempted[k] and not q.pending[k] then
         local view=read(v)
@@ -56,13 +56,27 @@ function Q.prove_live(q,entries,e,read)
     end
   end
 end
-function Q.dispatch(q,read,complete)
+function Q.queue_links(q,entries,state,read)
+  local count={}
+  for _,v in ipairs(entries or {}) do if spec(v) then local k=key(v); count[k]=(count[k] or 0)+1 end end
+  for _,v in ipairs(entries or {}) do
+    if spec(v) and v.linked==true and count[key(v)]==1 then
+      local k=key(v); local l=state.quest_links[v.mission:lower()]
+      if l and l.proof and not l.attempted and not q.attempted[k] and not q.pending[k] then
+        local view=read(v)
+        if view and view.active==true and view.step==v.step and view.complete==false then q.pending[k]={spec=v,id=l.proof} end
+      end
+    end
+  end
+end
+function Q.dispatch(q,read,complete,before)
   local keys={}; for k in pairs(q.pending) do keys[#keys+1]=k end; table.sort(keys)
   local k=keys[1]; if not k then return nil end
   local p=q.pending[k]; q.pending[k]=nil
   local v=read(p.spec)
   if not v or v.active~=true or v.complete~=false or v.step~=p.spec.step then return nil end
   q.attempted[k]=true -- at most one native attempt, even if readback is ambiguous
+  if p.spec.linked==true and (not before or before(p.spec)~=true) then return 'receipt_unconfirmed',p.spec.mission end
   if complete(p.spec)==true then return 'confirmed',p.spec.mission end
   return 'unconfirmed',p.spec.mission
 end

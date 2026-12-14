@@ -48,6 +48,7 @@ local Dialogue=require('lh_dialogue')
 local NativeFlow=require('lh_native_flow')
 local NativeQuests=require('lh_native_quests')
 local QuestRequests=require('lh_quest_requests')
+local QuestLinks=require('lh_quest_links')
 local content=require('lh_content')
 local native_quests=NativeQuests.new()
 local quest_requests=QuestRequests.new()
@@ -280,33 +281,37 @@ local pending=false
 -- Returns true only for a committed acceptance or an actually armed local activity.
 local function execute_native_request(req,c,snap)
   if not req or not identity or suspended or restart_pending or saves.load or store.locked then return false end
+  local function accept(e)
+    if e and commit(e) then return true,e end
+    return false
+  end
   if req.kind=='meeting_plan' and C.npc_life then
     local e=NPC.plan(s,c,req.npc,req.activity,C.persistent_npc_routines)
-    return e~=nil and commit(e)
+    return accept(e)
   elseif req.kind=='meeting_cancel' and C.npc_life then
-    local e=NPC.cancel(s,c,req.npc); return e~=nil and commit(e)
+    local e=NPC.cancel(s,c,req.npc); return accept(e)
   elseif req.kind=='field_offer' and C.field_trips and snap then
-    local e=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,C.school_expeditions,C.broom_field_trips,C.mount_field_trips)
+    local e=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,not req.linked and C.school_expeditions,C.broom_field_trips,C.mount_field_trips)
     if e and commit(e) then
       Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
       if C.experimental_field_navigation then Game.field_route(snap.map,e.reason) end
-      return true
+      return true,e
     end
   elseif req.kind=='field_cancel' and C.field_trips then
     local e=Field.cancel(Field.active(s,c),c,store.count+1)
-    if e and commit(e) then Field.reset(field); return true end
+    if e and commit(e) then Field.reset(field); return true,e end
   elseif req.kind=='repair_offer' and C.repair_jobs then
     -- First restoration only for this one-shot authored quest; a different
     -- already accepted job must not be mistaken for this quest's acceptance.
     local e=RepairJobs.choose(s,c,Game.repair_job_targets(c))
-    return e~=nil and commit(e)
+    return accept(e)
   elseif req.kind=='care_offer' and C.care_jobs then
     local e=CareJobs.choose(s,c,Game.care_job_targets())
-    return e~=nil and commit(e)
+    return accept(e)
   elseif req.kind=='contract_offer' and C.daily_contracts then
-    for _,e in ipairs(Contracts.offers(s,c,C)) do if e.subject==req.subject then return commit(e) end end
+    for _,e in ipairs(Contracts.offers(s,c,C)) do if e.subject==req.subject then return accept(e) end end
   elseif req.kind=='project_offer' and C.weekly_projects then
-    for _,e in ipairs(Projects.offers(s,c,C)) do if e.subject==req.subject then return commit(e) end end
+    for _,e in ipairs(Projects.offers(s,c,C)) do if e.subject==req.subject then return accept(e) end end
   elseif req.kind=='broom_course' and C.broom_courses and snap then
     local entry=(C.native_broom_courses or {})[req.course]
     if BroomCourse.arm(course,snap,entry,Game.landmarks(snap.map)) then return true end
@@ -395,10 +400,22 @@ local function tick()
       if (#quest_commands>0 or #quest_conditions>0) and not restart_pending and not saves.load then
         local ready=Game.current_dialogue()
         if ready and ready.ready==true then
-          local status,mission=QuestRequests.poll(quest_requests,quest_commands,Game.native_quest_request_view,Game.native_quest_request_claim,function(req) return execute_native_request(req,c,snap) end,Game.native_quest_request_finish)
+          local status,mission=QuestRequests.poll(quest_requests,quest_commands,Game.native_quest_request_view,Game.native_quest_request_claim,function(req)
+            if req.linked==true and s.quest_links[req.mission:lower()] then return false end
+            local accepted,source=execute_native_request(req,c,snap)
+            if not accepted then return false end
+            if req.linked~=true then return true end
+            local link=QuestLinks.event(s,c,req,source,course.ticket)
+            if link and commit(link) then return true end
+            if req.kind=='broom_course' then BroomCourse.reset(course) end
+            return false
+          end,Game.native_quest_request_finish)
           if status then log('Native quest request '..status..': '..tostring(mission)) end
           NativeQuests.observe(native_quests,quest_conditions,c,os.time(),Game.native_quest_view)
-          local result,mission=NativeQuests.dispatch(native_quests,Game.native_quest_view,Game.native_quest_complete)
+          NativeQuests.queue_links(native_quests,quest_conditions,s,Game.native_quest_view)
+          local result,mission=NativeQuests.dispatch(native_quests,Game.native_quest_view,Game.native_quest_complete,function(spec)
+            local e=QuestLinks.dispatch(s,c,spec); return e~=nil and commit(e)
+          end)
           if result then log('Native quest condition '..result..': '..mission) end
         end
       end
