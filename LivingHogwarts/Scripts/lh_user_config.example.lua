@@ -6,6 +6,8 @@ return {
   -- native_save_files={{slot='actual_slot_name',path='D:/actual/save.sav'}}, -- installer discovers existing files
   -- experimental_native_station_prompts=true,
   -- native_station_prompts={}, -- exact station permissions/callout/action, verify on installed build
+  -- native_creator_content=true, -- only actual installed authored quest IDs and existing stats
+  -- native_quest_requests={}, -- extra author-owned quest requests
   -- native_dialogue_actions={}, -- authored native choices, no vanilla choice remapping
   -- native_conversation_entries={}, -- dedicated NPC + actual authored DB ID and loaded asset
   -- experimental_native_conversation_entries=true,

@@ -47,7 +47,14 @@ local event_routes=EventRoutes.new()
 local Dialogue=require('lh_dialogue')
 local NativeFlow=require('lh_native_flow')
 local NativeQuests=require('lh_native_quests')
+local QuestRequests=require('lh_quest_requests')
+local content=require('lh_content')
 local native_quests=NativeQuests.new()
+local quest_requests=QuestRequests.new()
+local quest_commands,quest_conditions={},{}
+if C.native_creator_content then quest_commands,quest_conditions=content.bindings() end
+for _,v in ipairs(C.native_quest_requests or {}) do quest_commands[#quest_commands+1]=v end
+if C.experimental_native_quest_conditions then for _,v in ipairs(C.native_quest_conditions or {}) do quest_conditions[#quest_conditions+1]=v end end
 local home=Home.new()
 local world=World.new()
 local dialogue=Dialogue.new()
@@ -135,7 +142,7 @@ local function reset_session(reason,streaming)
   store=Store.new(C.house); s=store.state
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   if telemetry then Telemetry.write(telemetry,nil) end
-  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); NativeFlow.reset(native_flow); NativeQuests.reset(native_quests); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
+  identity=nil; cast_debounce={}; SpellCooldown.reset(spell_cooldown); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); NativeFlow.reset(native_flow); NativeQuests.reset(native_quests); QuestRequests.reset(quest_requests); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input)
   Observe.reset(observer); Flight.reset(flight); Travel.reset(journey); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}; last_clock=nil; actor=nil; last_snapshot=nil; restart_pending=false
   log('Session reset: '..reason..(suspended and '; profile detached; safe reattachment required' or ''))
 end
@@ -170,7 +177,7 @@ local function commit(e)
     if store.locked then suspended=true; log('Progress suspended: '..tostring(err)) end
     return false
   end
-  if C.experimental_native_quest_conditions then NativeQuests.prove(native_quests,e) end
+  if #quest_conditions>0 then NativeQuests.prove_live(native_quests,quest_conditions,e,Game.native_quest_view) end
   if e.kind=='presence' then notify('Посещение занятия зачтено: +2 балла факультету')
   elseif e.kind=='classwork' then log('Verified classroom result: '..e.subject..' '..e.spell)
   elseif e.kind=='class_grade' then notify('Зачёт Living Hogwarts: '..e.score..'/100 | +2 балла факультету')
@@ -265,6 +272,49 @@ local function commit(e)
 end
 local errors=0
 local pending=false
+-- Used by BOTH native conversation choices and Creator Kit quest requests.
+-- Returns true only for a committed acceptance or an actually armed local activity.
+local function execute_native_request(req,c,snap)
+  if not req or not identity or suspended or restart_pending or saves.load or store.locked then return false end
+  if req.kind=='meeting_plan' and C.npc_life then
+    local e=NPC.plan(s,c,req.npc,req.activity,C.persistent_npc_routines)
+    return e~=nil and commit(e)
+  elseif req.kind=='meeting_cancel' and C.npc_life then
+    local e=NPC.cancel(s,c,req.npc); return e~=nil and commit(e)
+  elseif req.kind=='field_offer' and C.field_trips and snap then
+    local e=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,C.school_expeditions,C.broom_field_trips,C.mount_field_trips)
+    if e and commit(e) then
+      Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
+      if C.experimental_field_navigation then Game.field_route(snap.map,e.reason) end
+      return true
+    end
+  elseif req.kind=='field_cancel' and C.field_trips then
+    local e=Field.cancel(Field.active(s,c),c,store.count+1)
+    if e and commit(e) then Field.reset(field); return true end
+  elseif req.kind=='repair_offer' and C.repair_jobs then
+    -- First restoration only for this one-shot authored quest; a different
+    -- already accepted job must not be mistaken for this quest's acceptance.
+    local e=RepairJobs.choose(s,c,Game.repair_job_targets(c))
+    return e~=nil and commit(e)
+  elseif req.kind=='care_offer' and C.care_jobs then
+    local e=CareJobs.choose(s,c,Game.care_job_targets())
+    return e~=nil and commit(e)
+  elseif req.kind=='contract_offer' and C.daily_contracts then
+    for _,e in ipairs(Contracts.offers(s,c,C)) do if e.subject==req.subject then return commit(e) end end
+  elseif req.kind=='project_offer' and C.weekly_projects then
+    for _,e in ipairs(Projects.offers(s,c,C)) do if e.subject==req.subject then return commit(e) end end
+  elseif req.kind=='broom_course' and C.broom_courses and snap then
+    local entry=(C.native_broom_courses or {})[req.course]
+    if BroomCourse.arm(course,snap,entry,Game.landmarks(snap.map)) then return true end
+  elseif req.kind=='broom_cancel' then
+    if course.run or course.ticket then BroomCourse.reset(course); return true end
+  elseif req.kind=='wage_claim' and C.experimental_native_wages and store.path and not store.locked then
+    local ok,msg=Wages.claim(s,c,Game.wage_view(C),commit,function(view,amount) return Game.wage_credit(C,view,amount) end,clock,function(view,amount) return Game.wage_preflight(C,view,amount) end)
+    if msg then notify(msg) end
+    return ok==true
+  end
+  return false
+end
 local function tick()
   local ok,err=pcall(function()
     local c=clock()
@@ -329,10 +379,12 @@ local function tick()
         local result=Dialogue.expose(dialogue,os.time(),function(attempted) return Game.native_conversation_candidate(C,attempted) end,Game.register_native_conversation)
         if result then log('Native conversation registration: '..result) end
       end
-      if C.experimental_native_quest_conditions and not restart_pending and not saves.load then
+      if (#quest_commands>0 or #quest_conditions>0) and not restart_pending and not saves.load then
         local ready=Game.current_dialogue()
         if ready and ready.ready==true then
-          NativeQuests.observe(native_quests,C.native_quest_conditions,c,os.time(),Game.native_quest_view)
+          local status,mission=QuestRequests.poll(quest_requests,quest_commands,Game.native_quest_request_view,Game.native_quest_request_claim,function(req) return execute_native_request(req,c,snap) end,Game.native_quest_request_finish)
+          if status then log('Native quest request '..status..': '..tostring(mission)) end
+          NativeQuests.observe(native_quests,quest_conditions,c,os.time(),Game.native_quest_view)
           local result,mission=NativeQuests.dispatch(native_quests,Game.native_quest_view,Game.native_quest_complete)
           if result then log('Native quest condition '..result..': '..mission) end
         end
@@ -340,15 +392,8 @@ local function tick()
       if native_flow.pending then
         local req=NativeFlow.poll(native_flow,c,Game.current_dialogue(),current,os.time())
         if req and not restart_pending and not suspended then
-          if req.kind=='meeting_plan' and C.npc_life then local e=NPC.plan(s,c,req.npc,req.activity,C.persistent_npc_routines); if e then commit(e) else notify('Сегодня нет свободного времени для встречи') end
-          elseif req.kind=='meeting_cancel' and C.npc_life then local e=NPC.cancel(s,c,req.npc); if e then commit(e) end
-          elseif req.kind=='field_offer' and C.field_trips and snap then local e=Field.offer(s,c,snap,Game.landmarks(snap.map),store.count+1,C.school_expeditions,C.broom_field_trips,C.mount_field_trips); if e then commit(e); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0} end
-          elseif req.kind=='field_cancel' and C.field_trips then local e=Field.cancel(Field.active(s,c),c,store.count+1); if e then commit(e); Field.reset(field) end
-          elseif req.kind=='broom_course' and C.broom_courses and snap then
-            local entry=(C.native_broom_courses or {})[req.course]
-            if BroomCourse.arm(course,snap,entry,Game.landmarks(snap.map)) then notify('Приготовься к полёту у стартового ориентира') end
-          elseif req.kind=='broom_cancel' then BroomCourse.reset(course)
-          elseif req.kind=='wage_claim' and C.experimental_native_wages and store.path and not store.locked then local _,msg=Wages.claim(s,c,Game.wage_view(C),commit,function(view,amount) return Game.wage_credit(C,view,amount) end,clock,function(view,amount) return Game.wage_preflight(C,view,amount) end); notify(msg) end
+          execute_native_request(req,c,snap)
+
         end
       end
     end
@@ -861,7 +906,7 @@ key('F11',function()
   if not loaded then log('Profile refused: '..tostring(err)); return end
   release_mastery()
   if lumos.owned then Lumos.release(lumos,Game.lumos_view(c,true),Game.lumos_radius) end; Lumos.reset(lumos); Lumos.reset_mode(lumos)
-  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); NativeFlow.reset(native_flow); NativeQuests.reset(native_quests); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
+  store=loaded; s=store.state; identity=current; suspended=false; Observe.reset(observer); Activities.reset(work); Life.reset(life); Companion.reset(companion); MeetingCompanion.reset(meeting_companion); Sleep.reset(sleep); BroomCourse.reset(course); Teacher.reset(teacher); Beasts.reset(beasts); Meals.reset(meals); Shared.reset(shared); Economy.reset(economy); NPC.reset(people); NPCActivities.reset(npc_activities); Astronomy.reset(astronomy); Home.reset(home); World.reset(world); EventRoutes.reset(event_routes); Dialogue.reset(dialogue); NativeFlow.reset(native_flow); NativeQuests.reset(native_quests); QuestRequests.reset(quest_requests); Repair.reset(repair); StationLife.reset(station_life); Furniture.reset(furniture); Greetings.reset(greetings); Input.reset(guide_input); cast_debounce={}; SpellCooldown.reset(spell_cooldown)
   guide_index=0; meeting_activity='any'; Game.reset_guide()
   last_clock=c; last_snapshot=Game.snapshot(c,C); actor=last_snapshot and last_snapshot.actor or nil; restart_pending=false; Flight.reset(flight); Travel.reset(journey); Field.reset(field); field_cache={map=nil,id=nil,target=nil,wall=0}
   notify('Профиль Living Hogwarts подключён вручную')

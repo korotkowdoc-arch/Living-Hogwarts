@@ -4,6 +4,8 @@ return {
   diagnostics=true,
   developer_shortcuts=false, -- all F-key/gamepad chord tools are development-only
   natural_progress=true, -- ordinary confirmed gameplay starts matching career work
+  native_creator_content=true, -- actual custom LH_* missions/stats must exist; absent content is inert
+  native_quest_requests={}, -- extra author-owned commands, no arbitrary native stat writes
   native_conversation_entries={}, -- dedicated NPC -> exact loaded asset/path/id with authored DB registration; empty denies all
   experimental_native_conversation_entries=false,
   native_quest_conditions={}, -- authored=true, mission='lh_...', step=exact condition, kind=verified outcome, optional subject/npc/reason/activity/spell/amount

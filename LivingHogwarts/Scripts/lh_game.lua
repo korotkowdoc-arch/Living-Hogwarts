@@ -1162,12 +1162,55 @@ function G.native_quest_view(entry)
     if type(entry)~='table' or type(entry.mission)~='string' or not entry.mission:lower():match('^lh_[%w_]+$') or entry.authored~=true or type(entry.step)~='string' then return nil end
     local mgr=StaticFindObject('/Script/Phoenix.Default__MissionManager')
     if not valid(mgr) then return nil end
-    local status=mgr:GetMissionStatusBP(entry.mission)
-    local step=G.text(mgr:GetMissionStepBP(entry.mission))
-    local complete=mgr:GetMissionStepCompletedBP(entry.mission,entry.step)
+    local status=mgr:GetMissionStatusBP(FName(entry.mission))
+    local step=G.text(mgr:GetMissionStepBP(FName(entry.mission)))
+    local complete=mgr:GetMissionStepCompletedBP(FName(entry.mission),entry.step)
     if type(status)~='number' or type(complete)~='boolean' then return nil end
     return {active=status==2,step=step,complete=complete,status=status}
   end)
+end
+local function native_request_stats(entry)
+  if type(entry)~='table' or entry.authored~=true or type(entry.request)~='string' or type(entry.result)~='string' or not entry.request:lower():match('^lh_[%w_]+$') or not entry.result:lower():match('^lh_[%w_]+$') or entry.request:lower()==entry.result:lower() then return nil end
+  local mgr=StaticFindObject('/Script/Phoenix.Default__StatsManager')
+  if not valid(mgr) then return nil end
+  local req,res=FName(entry.request),FName(entry.result)
+  if mgr:StatExists(req)~=true or mgr:StatExists(res)~=true then return nil end
+  return mgr,req,res
+end
+function G.native_quest_request_view(entry)
+  return safe(function()
+    local v=G.native_quest_view(entry)
+    if not v or v.active~=true or v.complete~=false or v.step~=entry.step then return nil end
+    local mgr,req,res=native_request_stats(entry)
+    if not mgr then return nil end
+    local a,b=mgr:ReadStat(req),mgr:ReadStat(res)
+    if type(a)~='number' or type(b)~='number' then return nil end
+    v.request=a; v.result=b
+    return v
+  end)
+end
+function G.native_quest_request_claim(entry)
+  return safe(function()
+    local ready=G.current_dialogue()
+    if not ready or ready.ready~=true then return false end
+    local v=G.native_quest_request_view(entry)
+    if not v or v.request~=1 or v.result~=0 then return false end
+    local mgr,req,res=native_request_stats(entry)
+    if not mgr or mgr:ReadStat(req)~=1 or mgr:ReadStat(res)~=0 then return false end
+    mgr:SetStat(res,3)
+    return mgr:ReadStat(res)==3 and mgr:ReadStat(req)==1
+  end)==true
+end
+function G.native_quest_request_finish(entry,result)
+  return safe(function()
+    if result~=1 and result~=2 then return false end
+    local v=G.native_quest_request_view(entry)
+    if not v or v.request~=1 or v.result~=3 then return false end
+    local mgr,req,res=native_request_stats(entry)
+    if not mgr or mgr:ReadStat(req)~=1 or mgr:ReadStat(res)~=3 then return false end
+    mgr:SetStat(res,result)
+    return mgr:ReadStat(res)==result
+  end)==true
 end
 function G.native_quest_complete(entry)
   return safe(function()
@@ -1176,7 +1219,7 @@ function G.native_quest_complete(entry)
     if not dialog or dialog.ready~=true or not v or v.active~=true or v.step~=entry.step or v.complete~=false then return false end
     local mgr=StaticFindObject('/Script/Phoenix.Default__MissionManager')
     if not valid(mgr) then return false end
-    mgr:CompleteBlueprintConditionBP(entry.mission,entry.step)
+    mgr:CompleteBlueprintConditionBP(FName(entry.mission),entry.step)
     local after=G.native_quest_view(entry)
     return after and after.complete==true
   end)==true

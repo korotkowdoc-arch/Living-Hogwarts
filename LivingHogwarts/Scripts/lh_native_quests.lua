@@ -37,6 +37,25 @@ function Q.prove(q,e)
     if not q.attempted[k] and not q.pending[k] and (e.day>v.day or e.day==v.day and e.minute>=v.minute) and match(v.spec,e) then q.pending[k]={spec=v.spec,id=e.id} end
   end
 end
+function Q.prove_live(q,entries,e,read)
+  local found={}
+  for i,v in ipairs(entries or {}) do
+    if i>48 then return end
+    if spec(v) then local k=key(v); found[k]=(found[k] or 0)+1 end
+  end
+  for _,v in ipairs(entries or {}) do
+    if spec(v) and found[key(v)]==1 and match(v,e) then
+      local k=key(v)
+      if not q.attempted[k] and not q.pending[k] then
+        local view=read(v)
+        if view and view.active==true and view.step==v.step and view.complete==false then
+          q.active[k]={spec=v,day=e.day,minute=e.minute}
+          q.pending[k]={spec=v,id=e.id}
+        end
+      end
+    end
+  end
+end
 function Q.dispatch(q,read,complete)
   local keys={}; for k in pairs(q.pending) do keys[#keys+1]=k end; table.sort(keys)
   local k=keys[1]; if not k then return nil end
